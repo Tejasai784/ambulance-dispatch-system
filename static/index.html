@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dynamic Emergency Ambulance & Medical Warehouse Robot Path Planner</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="mode-ambulance">
+  <div class="app-container">
+    
+    <!-- Top Navigation Header -->
+    <header class="header-bar">
+      <div class="brand-section">
+        <div class="brand-icon" id="brandIcon">🚑</div>
+        <div class="brand-text">
+          <div class="brand-title-wrap">
+            <h1 class="brand-title">Dynamic Path Planner</h1>
+            <span class="badge-capstone">AI Mini-Capstone</span>
+          </div>
+          <p class="brand-subtitle" id="brandSubtitle">
+            Emergency Ambulance & Medical Dispatch System • Informed & Uninformed 2D Grid Search
+          </p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="mode-switch-container">
+        <label class="mode-label">Simulation Mode:</label>
+        <div class="mode-toggle-group" role="group" aria-label="Simulation Mode">
+          <button type="button" class="mode-btn active" id="btnModeAmbulance" data-mode="ambulance">
+            <span class="btn-icon">🚑</span> Ambulance Dispatch
+          </button>
+          <button type="button" class="mode-btn" id="btnModeWarehouse" data-mode="warehouse">
+            <span class="btn-icon">🤖</span> Medical Warehouse
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Action Utility -->
+      <div class="header-actions">
+        <button type="button" class="btn-secondary" id="btnHelpModal" title="Algorithm Theory & Documentation">
+          📖 Theory & Guide
+        </button>
+        <button type="button" class="btn-primary-glow" id="btnCompareModal" title="Compare all 4 search algorithms on this grid">
+          📊 Compare All Algorithms
+        </button>
+      </div>
+    </header>
+
+    <!-- Academic Disclaimer Banner -->
+    <div class="disclaimer-banner">
+      <span class="disclaimer-icon">ℹ️</span>
+      <span class="disclaimer-text">
+        <strong>Academic Simulation:</strong> Educational pathfinding demonstrator on a 25×25 weighted lattice. Green corridor signals and signal-delay savings are modeled for comparative heuristic visualization.
+      </span>
+      <span class="server-status-pill online" id="serverStatusPill">
+        <span class="status-dot"></span> Backend Online
+      </span>
+    </div>
+
+    <!-- Main Workspace Grid + Controls -->
+    <main class="workspace-layout">
+      
+      <!-- Left Sidebar: Controls, Presets, Palette -->
+      <aside class="control-sidebar">
+
+        <!-- Preset Scenarios -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Scenario Presets</h3>
+          </div>
+          <div class="preset-grid">
+            <button type="button" class="preset-btn active" data-preset="urban_rush_hour">
+              <span class="preset-icon">🏙️</span>
+              <span class="preset-title">Urban Rush-Hour</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="medical_warehouse">
+              <span class="preset-icon">📦</span>
+              <span class="preset-title">Medical Warehouse</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="maze">
+              <span class="preset-icon">🧩</span>
+              <span class="preset-title">Maze Labyrinth</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="random_weighted">
+              <span class="preset-icon">🎲</span>
+              <span class="preset-title">Random Weighted</span>
+            </button>
+          </div>
+
+          <!-- Seed input for random grid -->
+          <div class="seed-control-group" id="seedControlGroup">
+            <label for="randomSeedInput">Random Seed:</label>
+            <div class="seed-input-row">
+              <input type="number" id="randomSeedInput" value="42" min="1" max="999999">
+              <button type="button" class="btn-small" id="btnRollSeed" title="Generate New Seed">🎲 Re-roll</button>
+              <button type="button" class="btn-small btn-apply" id="btnApplySeed">Load</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Algorithm & Movement Selection -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Search Parameters</h3>
+          </div>
+
+          <div class="form-group">
+            <label for="algorithmSelect">Search Algorithm:</label>
+            <select id="algorithmSelect" class="form-select">
+              <option value="astar">Traffic-Aware A* (Optimal Cost)</option>
+              <option value="dijkstra">Dijkstra / Uniform Cost (Optimal Cost)</option>
+              <option value="greedy">Greedy Best-First (Fast Heuristic)</option>
+              <option value="bfs">Breadth-First Search (Min Steps)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Movement Topology:</label>
+            <div class="radio-pill-group">
+              <label class="radio-pill">
+                <input type="radio" name="movementType" value="4-dir" checked>
+                <span>4-Direction (Orthogonal)</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="movementType" value="8-dir">
+                <span>8-Direction (with Diagonals)</span>
+              </label>
+            </div>
+            <p class="field-hint" id="movementHint">
+              Manhattan distance heuristic. Diagonals strictly prevent wall corner-cutting.
+            </p>
+          </div>
+
+          <!-- Waypoint Toggle -->
+          <div class="form-group">
+            <label class="checkbox-container">
+              <input type="checkbox" id="toggleWaypoint" checked>
+              <span class="checkmark"></span>
+              <span class="checkbox-label" id="waypointToggleLabel">
+                Include Intermediate Waypoint (Accident Site)
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Interactive Brush Tools -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Grid Painting Tools</h3>
+            <span class="tool-active-tag" id="currentToolTag">Tool: Wall</span>
+          </div>
+
+          <!-- Endpoints Tools -->
+          <div class="tool-subgroup-label">Endpoints</div>
+          <div class="tool-palette-row">
+            <button type="button" class="tool-btn" data-tool="start" id="toolStart" title="Place Start Location">
+              <span class="tool-icon" id="toolStartIcon">🚑</span>
+              <span class="tool-name" id="toolStartLabel">Start</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="waypoint" id="toolWaypoint" title="Place Intermediate Waypoint">
+              <span class="tool-icon" id="toolWaypointIcon">📍</span>
+              <span class="tool-name" id="toolWaypointLabel">Waypoint</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="goal" id="toolGoal" title="Place Destination Goal">
+              <span class="tool-icon" id="toolGoalIcon">🏥</span>
+              <span class="tool-name" id="toolGoalLabel">Goal</span>
+            </button>
+          </div>
+
+          <!-- Terrain Brushes -->
+          <div class="tool-subgroup-label">Terrain & Obstacles (Cost per cell)</div>
+          <div class="tool-palette-grid">
+            <button type="button" class="tool-btn active" data-tool="wall" title="Impassable Obstacle / Building">
+              <span class="tool-swatch swatch-wall"></span>
+              <span class="tool-name" id="toolWallLabel">Roadblock (∞)</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="cost-low" title="Base Clear Road / Open Aisle">
+              <span class="tool-swatch swatch-low"></span>
+              <span class="tool-name" id="toolCostLowLabel">Clear Road (1)</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="cost-med" title="Moderate Traffic / Narrow Zone">
+              <span class="tool-swatch swatch-med"></span>
+              <span class="tool-name" id="toolCostMedLabel">Moderate (3)</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="cost-high" title="Heavy Traffic Congestion / Worker Corridor">
+              <span class="tool-swatch swatch-high"></span>
+              <span class="tool-name" id="toolCostHighLabel">Heavy Congestion (7)</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="signal" id="toolSignal" title="Traffic Signal with Green Corridor">
+              <span class="tool-swatch swatch-signal">🚦</span>
+              <span class="tool-name">Traffic Signal (1)</span>
+            </button>
+            <button type="button" class="tool-btn" data-tool="eraser" title="Erase to standard clear cell (1)">
+              <span class="tool-swatch swatch-eraser">🧹</span>
+              <span class="tool-name">Eraser (1)</span>
+            </button>
+          </div>
+
+          <!-- Dynamic Obstacle In-Transit Placement -->
+          <div class="dynamic-obstacle-box">
+            <div class="dynamic-box-header">
+              <span class="pulse-beacon"></span>
+              <span class="dynamic-title">Dynamic In-Flight Obstacle</span>
+            </div>
+            <p class="dynamic-desc">
+              Trigger a sudden obstacle while the agent is navigating. If it blocks the remaining route, the system replans immediately!
+            </p>
+            <div class="dynamic-buttons">
+              <button type="button" class="btn-hazard" id="btnSpawnDynamic">
+                💥 Spawn Obstacle on Route
+              </button>
+              <button type="button" class="btn-tool-hazard" data-tool="dynamic_obstacle" id="toolDynamicHazard" title="Click anywhere on canvas to drop dynamic obstacle">
+                📍 Drop Hazard Tool
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Grid Utilities -->
+        <section class="panel-section compact">
+          <div class="button-row">
+            <button type="button" class="btn-utility" id="btnClearPath">Clear Route</button>
+            <button type="button" class="btn-utility" id="btnClearWalls">Clear Obstacles</button>
+            <button type="button" class="btn-utility" id="btnResetGrid">Reset Grid</button>
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- Center: Canvas Area & Execution Bar -->
+      <section class="canvas-workspace">
+        
+        <!-- Execution & Animation Playback Control Bar -->
+        <div class="playback-bar">
+          <div class="playback-primary-btns">
+            <button type="button" class="btn-action-primary" id="btnRun">
+              <span class="btn-action-icon">▶</span> Run Pathfinding
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnPause" disabled>
+              <span class="btn-action-icon">⏸</span> Pause
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnStep" disabled>
+              <span class="btn-action-icon">⏭</span> Step
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnStop" disabled>
+              <span class="btn-action-icon">⏹</span> Reset Agent
+            </button>
+          </div>
+
+          <!-- Speed Controls -->
+          <div class="speed-control-wrap">
+            <label for="speedSlider">Speed:</label>
+            <input type="range" id="speedSlider" min="1" max="10" value="5" step="1">
+            <span class="speed-value" id="speedLabel">5x</span>
+            <label class="instant-checkbox-label">
+              <input type="checkbox" id="checkInstant">
+              <span>Instant</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Canvas Container with Aspect-Ratio Lock -->
+        <div class="canvas-viewport" id="canvasViewport">
+          <div class="canvas-wrapper">
+            <canvas id="gridCanvas" width="750" height="750"></canvas>
+            
+            <!-- Canvas HUD Overlays -->
+            <div class="canvas-hud-top" id="canvasHudTop">
+              <span class="hud-item" id="hudMissionRoute">
+                <strong>Origin:</strong> Station (2, 2) → <strong>Accident:</strong> (12, 12) → <strong>Hospital:</strong> (22, 22)
+              </span>
+            </div>
+
+            <!-- Dynamic Replanning Alert Banner (Shown during in-flight replanning) -->
+            <div class="replan-alert-banner" id="replanAlertBanner">
+              <span class="replan-badge">⚡ DYNAMIC REPLAN</span>
+              <span class="replan-text" id="replanAlertText">Route obstructed! Rerouting in progress...</span>
+            </div>
+
+            <!-- Hover Cell Inspector Floating Pill -->
+            <div class="cell-inspector-pill" id="cellInspectorPill">
+              <span id="inspectCoords">Cell (0, 0)</span> • 
+              <span id="inspectType">Clear Road</span> • 
+              <span id="inspectCost">Cost: 1.0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid Legend Bar -->
+        <div class="legend-bar">
+          <div class="legend-item"><span class="legend-badge badge-start" id="legendStartIcon">🚑</span> <span id="legendStartLabel">Dispatch Station</span></div>
+          <div class="legend-item"><span class="legend-badge badge-waypoint" id="legendWaypointIcon">📍</span> <span id="legendWaypointLabel">Accident Site</span></div>
+          <div class="legend-item"><span class="legend-badge badge-goal" id="legendGoalIcon">🏥</span> <span id="legendGoalLabel">Hospital</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-wall"></span> <span id="legendWallLabel">Roadblock (-1)</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-low"></span> <span id="legendLowLabel">Clear Road (1)</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-med"></span> <span id="legendMedLabel">Moderate Traffic (3)</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-high"></span> <span id="legendHighLabel">Heavy Congestion (7)</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-signal">🚦</span> <span>Traffic Signal (1)</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-frontier"></span> <span>Explored Node</span></div>
+          <div class="legend-item"><span class="legend-swatch swatch-path"></span> <span>Active Route</span></div>
+          <div class="legend-item"><span class="legend-badge badge-dynamic">💥</span> <span>Dynamic Obstacle</span></div>
+        </div>
+
+      </section>
+
+      <!-- Right Sidebar: Live KPIs, Segments Breakdown & Event Audit Log -->
+      <aside class="metrics-sidebar">
+        
+        <!-- Live KPI Cards -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Live Search Metrics</h3>
+            <span class="kpi-live-dot" title="Metrics from actual search runs">● Verified</span>
+          </div>
+
+          <div class="kpi-cards-grid">
+            <div class="kpi-card" id="cardCost">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Total Travel Cost</span>
+                <span class="kpi-icon">💰</span>
+              </div>
+              <div class="kpi-value" id="kpiTotalCost">—</div>
+              <div class="kpi-meta" id="kpiCostMeta">Weighted terrain entry sum</div>
+            </div>
+
+            <div class="kpi-card" id="cardSteps">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Path Steps / Hops</span>
+                <span class="kpi-icon">👣</span>
+              </div>
+              <div class="kpi-value" id="kpiSteps">—</div>
+              <div class="kpi-meta" id="kpiStepsMeta">Cell transitions count</div>
+            </div>
+
+            <div class="kpi-card" id="cardNodes">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Nodes Expanded</span>
+                <span class="kpi-icon">🔍</span>
+              </div>
+              <div class="kpi-value" id="kpiNodesExpanded">—</div>
+              <div class="kpi-meta" id="kpiNodesMeta">Search space visited</div>
+            </div>
+
+            <div class="kpi-card" id="cardTime">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Execution Time</span>
+                <span class="kpi-icon">⏱️</span>
+              </div>
+              <div class="kpi-value" id="kpiExecTime">—</div>
+              <div class="kpi-meta" id="kpiTimeMeta">High-res timer (ms)</div>
+            </div>
+          </div>
+
+          <!-- Optimality Status Badge -->
+          <div class="optimality-banner" id="optimalityBanner">
+            <div class="optimality-header">
+              <span class="optimality-tag" id="optimalityTag">Select Algorithm</span>
+            </div>
+            <p class="optimality-desc" id="optimalityDesc">
+              Run pathfinding to evaluate algorithm guarantees and terrain trade-offs.
+            </p>
+          </div>
+        </section>
+
+        <!-- Segment Breakdown (When waypoint is active) -->
+        <section class="panel-section" id="segmentPanel">
+          <div class="section-header">
+            <h3>Multi-Leg Segment Routing</h3>
+          </div>
+          <div class="segment-breakdown-list" id="segmentList">
+            <div class="segment-item-placeholder">
+              Waypoint active. Leg 1 (Origin → Waypoint) and Leg 2 (Waypoint → Goal) will show individual metrics upon search.
+            </div>
+          </div>
+        </section>
+
+        <!-- Green Corridor & Signal Synchronization -->
+        <section class="panel-section" id="signalSection">
+          <div class="section-header">
+            <h3>Signal Synchronization</h3>
+            <span class="badge-assumption">Simulated Assumption</span>
+          </div>
+          <div class="signal-kpi-row">
+            <div class="signal-stat">
+              <span class="signal-num" id="signalCount">0</span>
+              <span class="signal-label">Signals Cleared</span>
+            </div>
+            <div class="signal-stat">
+              <span class="signal-num" id="signalTimeSaved">0s</span>
+              <span class="signal-label">Delay Avoided</span>
+            </div>
+          </div>
+          <p class="signal-note">
+            <em>*Assumption:</em> 15s average wait avoided per green corridor intersection. Visual simulation metric for capstone comparison.
+          </p>
+        </section>
+
+        <!-- Event & Replanning Audit Activity Log -->
+        <section class="panel-section flex-grow">
+          <div class="section-header">
+            <h3>Simulation Event Log</h3>
+            <button type="button" class="btn-text-small" id="btnClearLog">Clear Log</button>
+          </div>
+          <div class="activity-log-container" id="activityLog">
+            <div class="log-entry system">
+              <span class="log-time">[Init]</span>
+              <span class="log-msg">Simulation initialized. Ready for pathfinding.</span>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+    </main>
+
+    <!-- Footer Information -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <span>Dynamic Emergency Ambulance & Medical Warehouse Robot Path Planner</span> •
+        <span>Academic Mini-Capstone Project</span>
+      </div>
+      <div class="footer-right">
+        <span>FastAPI Backend + HTML5 Canvas Frontend</span> •
+        <span>Zero external pathfinding libraries</span>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- MODAL 1: Algorithm Comparison Dashboard -->
+  <div class="modal-overlay" id="compareModalOverlay">
+    <div class="modal-card modal-large">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2>Benchmark Comparison: All 4 Search Algorithms</h2>
+          <p class="modal-subtitle">
+            Actual metrics calculated from concurrent execution on the identical 25×25 grid state.
+          </p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseCompareModal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        
+        <!-- Comparative KPI Winners Banner -->
+        <div class="comparison-winners-grid" id="comparisonWinnersGrid">
+          <div class="winner-card" id="winnerCostCard">
+            <span class="winner-label">🏆 Lowest Traversal Cost</span>
+            <span class="winner-name" id="winnerCostName">—</span>
+            <span class="winner-val" id="winnerCostVal">—</span>
+          </div>
+          <div class="winner-card" id="winnerNodesCard">
+            <span class="winner-label">🎯 Fewest Nodes Expanded</span>
+            <span class="winner-name" id="winnerNodesName">—</span>
+            <span class="winner-val" id="winnerNodesVal">—</span>
+          </div>
+          <div class="winner-card" id="winnerStepsCard">
+            <span class="winner-label">👣 Shortest Step Count</span>
+            <span class="winner-name" id="winnerStepsName">—</span>
+            <span class="winner-val" id="winnerStepsVal">—</span>
+          </div>
+          <div class="winner-card" id="winnerTimeCard">
+            <span class="winner-label">⚡ Fastest Runtime</span>
+            <span class="winner-name" id="winnerTimeName">—</span>
+            <span class="winner-val" id="winnerTimeVal">—</span>
+          </div>
+        </div>
+
+        <!-- Comparison Table -->
+        <div class="table-responsive">
+          <table class="comparison-table" id="comparisonTable">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Status</th>
+                <th>Total Cost</th>
+                <th>Steps (Hops)</th>
+                <th>Nodes Expanded</th>
+                <th>Runtime (ms)</th>
+                <th>Optimality Guarantee</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Comparative Multi-Metric Bar Charts -->
+        <div class="charts-section">
+          <h3>Visual Metric Comparison</h3>
+          <div class="charts-grid">
+            <div class="chart-box">
+              <div class="chart-title">Path Traversal Cost (Lower is better)</div>
+              <canvas id="chartCost" width="360" height="200"></canvas>
+            </div>
+            <div class="chart-box">
+              <div class="chart-title">Nodes Expanded (Search efficiency)</div>
+              <canvas id="chartNodes" width="360" height="200"></canvas>
+            </div>
+            <div class="chart-box">
+              <div class="chart-title">Path Steps / Hops (Hop length)</div>
+              <canvas id="chartSteps" width="360" height="200"></canvas>
+            </div>
+            <div class="chart-box">
+              <div class="chart-title">Execution Runtime (ms)</div>
+              <canvas id="chartTime" width="360" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Comparative Summary & Educational Analysis -->
+        <div class="comparison-analysis-box">
+          <h3>Capstone Search Analysis & Trade-Offs</h3>
+          <p id="comparisonSummaryText">
+            Run a comparison to generate automated algorithmic trade-off insights based on current grid terrain.
+          </p>
+          <div class="tradeoff-notes">
+            <ul>
+              <li><strong>Traffic-Aware A*:</strong> Balances cumulative path cost $g(n)$ with remaining distance heuristic $h(n)$. Prunes unpromising search directions while guaranteeing minimal travel cost on non-negative weighted graphs.</li>
+              <li><strong>Dijkstra (Uniform Cost Search):</strong> Expands lowest cumulative cost nodes radially. Finds mathematically optimal cost but expands significantly more nodes than A* because it lacks heuristic direction.</li>
+              <li><strong>Greedy Best-First:</strong> Prioritizes solely heuristic distance $h(n)$. Frequently visits the fewest nodes in open space, but can fall into expensive traffic traps or cul-de-sacs since it ignores $g(n)$.</li>
+              <li><strong>Breadth-First Search (BFS):</strong> Unweighted FIFO frontier. Guarantees minimal hops/steps, but traverses expensive high-traffic corridors blindly, resulting in poor cost performance.</li>
+            </ul>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btnRerunCompare">🔄 Re-run Comparison</button>
+        <button type="button" class="btn-secondary" id="btnCloseCompareFooter">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Theory & Educational Guide -->
+  <div class="modal-overlay" id="helpModalOverlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2>AI Pathfinding Guide & Capstone Theory</h2>
+          <p class="modal-subtitle">Mathematical Foundations, Heuristics, and Simulation Mechanics</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseHelpModal">&times;</button>
+      </div>
+
+      <div class="modal-body educational-body">
+        
+        <div class="edu-card">
+          <h3>1. Search Engine Formulations</h3>
+          <table class="edu-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Evaluation Function</th>
+                <th>Queue Strategy</th>
+                <th>Optimality Guarantee</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Traffic-Aware A*</strong></td>
+                <td><code>f(n) = g(n) + h(n)</code></td>
+                <td>Min-Priority Queue on <code>f(n)</code></td>
+                <td>Optimal for non-negative weights if $h(n)$ is admissible.</td>
+              </tr>
+              <tr>
+                <td><strong>Dijkstra / UCS</strong></td>
+                <td><code>f(n) = g(n)</code></td>
+                <td>Min-Priority Queue on <code>g(n)</code></td>
+                <td>Optimal for non-negative weights; explores lowest cost first.</td>
+              </tr>
+              <tr>
+                <td><strong>Greedy Best-First</strong></td>
+                <td><code>f(n) = h(n)</code></td>
+                <td>Min-Priority Queue on <code>h(n)</code></td>
+                <td>Not guaranteed optimal; vulnerable to local minima & traffic traps.</td>
+              </tr>
+              <tr>
+                <td><strong>Breadth-First Search</strong></td>
+                <td>Hop Depth <code>d(n)</code></td>
+                <td>FIFO Queue</td>
+                <td>Optimal in transition count (hops), but ignores terrain costs.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="edu-card">
+          <h3>2. Admissible Heuristics & Movement Topologies</h3>
+          <p>
+            An admissible heuristic never overestimates the actual cost to reach the goal ($h(n) \le h^*(n)$).
+          </p>
+          <div class="formula-block">
+            <strong>4-Direction Movement (Manhattan Distance):</strong><br>
+            <code>h(n) = |r₁ - r₂| + |c₁ - c₂|</code>
+          </div>
+          <div class="formula-block">
+            <strong>8-Direction Movement (Octile Distance):</strong><br>
+            <code>h(n) = max(Δr, Δc) + (√2 - 1) × min(Δr, Δc)</code><br>
+            <em>Where cardinal step cost = 1.0 × cell_cost and diagonal step cost = √2 × cell_cost.</em>
+          </div>
+        </div>
+
+        <div class="edu-card">
+          <h3>3. Diagonal Corner-Cutting Prevention Rule</h3>
+          <p>
+            When 8-direction movement is enabled, diagonal transitions between $(r, c)$ and $(r+\Delta r, c+\Delta c)$ must verify that neither adjacent orthogonal cell $(r+\Delta r, c)$ nor $(r, c+\Delta c)$ contains an impassable obstacle (cost $-1$). Squeezing between touching corner obstacles is strictly prohibited.
+          </p>
+        </div>
+
+        <div class="edu-card">
+          <h3>4. Dynamic In-Flight Obstacle Replanning</h3>
+          <p>
+            When a dynamic obstacle (roadblock or forklift) is introduced while the agent is in transit:
+          </p>
+          <ol>
+            <li>The system checks if the remaining planned trajectory intersects the new obstacle.</li>
+            <li>If intersected, movement halts and a replanning call is issued from the agent's current cell $(r_{curr}, c_{curr})$.</li>
+            <li>If the intermediate waypoint has not yet been visited, the search chains $(r_{curr}, c_{curr}) \to \text{Waypoint} \to \text{Goal}$.</li>
+            <li>If the waypoint was already visited, the search routes $(r_{curr}, c_{curr}) \to \text{Goal}$.</li>
+            <li>If all routes are blocked, an alert is raised and the agent remains safely stationed.</li>
+          </ol>
+        </div>
+
+        <div class="edu-card">
+          <h3>5. Simulation Assumptions & Disclaimers</h3>
+          <p>
+            This project is designed as an interactive educational simulator for an AI mini-capstone course. Traffic signal green corridors and estimated delay savings (15 seconds per signal) are simulated baseline models to visualize intelligent transportation concepts.
+          </p>
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btnCloseHelpFooter">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
