@@ -108,8 +108,14 @@
   // Headers & Toggles
   const brandIconEl = document.getElementById('brandIcon');
   const brandSubtitleEl = document.getElementById('brandSubtitle');
+  const disclaimerTextEl = document.getElementById('disclaimerText');
+  const btnMode108System = document.getElementById('btnMode108System');
+  const btnModeRoadMap = document.getElementById('btnModeRoadMap');
   const btnModeAmbulance = document.getElementById('btnModeAmbulance');
   const btnModeWarehouse = document.getElementById('btnModeWarehouse');
+  const dispatch108Section = document.getElementById('dispatch108Section');
+  const roadWorkspaceSection = document.getElementById('roadWorkspaceSection');
+  const gridWorkspaceSection = document.getElementById('gridWorkspaceSection');
   const serverStatusPill = document.getElementById('serverStatusPill');
 
   // Search Param Controls
@@ -991,7 +997,7 @@
   // --- API: Algorithm Comparison Dashboard (`POST /api/compare`) ---
   async function runComparison() {
     btnCompareModal.disabled = true;
-    showToast('Executing concurrent benchmark of all 4 search algorithms...', 'info');
+    showToast('Executing concurrent benchmark of all 9 search algorithms...', 'info');
 
     const payload = {
       grid: state.grid,
@@ -1017,21 +1023,33 @@
       const data = await res.json();
       state.comparisonData = data;
 
-      // Populate winners
+      document.getElementById('compareModalTitle').textContent = 'Benchmark Comparison: All 9 AI Search Algorithms';
+      document.getElementById('compareModalSubtitle').textContent =
+        `Actual metrics calculated from concurrent execution on the identical 25×25 grid state (${state.movement}).`;
+      document.getElementById('winnerCostLabel').textContent = '🏆 Lowest Traversal Cost';
+      document.getElementById('winnerStepsLabel').textContent = '👣 Shortest Step Count';
+      document.getElementById('compColCostHeader').textContent = 'Total Cost';
+      document.getElementById('compColStepsHeader').textContent = 'Steps (Hops)';
+      document.getElementById('chartCostTitle').textContent = 'Path Traversal Cost (Lower is better)';
+      document.getElementById('chartStepsTitle').textContent = 'Path Steps / Hops (Hop length)';
+
+      // Populate winners cleanly
+      const resultEntries = Object.values(data.results);
+      const bestCostItem = resultEntries.find(r => r.algorithm_name === data.best_cost_algorithm);
       winnerCostName.textContent = data.best_cost_algorithm || '—';
-      winnerCostVal.textContent = data.results[data.best_cost_algorithm?.toLowerCase().includes('a*') ? 'astar' : 'dijkstra']?.total_cost || '—';
+      winnerCostVal.textContent = bestCostItem ? bestCostItem.total_cost.toFixed(1) : '—';
 
+      const fewestItem = resultEntries.find(r => r.algorithm_name === data.fewest_expanded_algorithm);
       winnerNodesName.textContent = data.fewest_expanded_algorithm || '—';
-      const fewestKey = Object.keys(data.results).find(k => data.results[k].algorithm_name === data.fewest_expanded_algorithm);
-      winnerNodesVal.textContent = fewestKey ? `${data.results[fewestKey].nodes_expanded} nodes` : '—';
+      winnerNodesVal.textContent = fewestItem ? `${fewestItem.nodes_expanded} nodes` : '—';
 
+      const stepsItem = resultEntries.find(r => r.algorithm_name === data.shortest_steps_algorithm);
       winnerStepsName.textContent = data.shortest_steps_algorithm || '—';
-      const stepsKey = Object.keys(data.results).find(k => data.results[k].algorithm_name === data.shortest_steps_algorithm);
-      winnerStepsVal.textContent = stepsKey ? `${data.results[stepsKey].steps} steps` : '—';
+      winnerStepsVal.textContent = stepsItem ? `${stepsItem.steps} steps` : '—';
 
+      const fastItem = resultEntries.find(r => r.algorithm_name === data.fastest_algorithm);
       winnerTimeName.textContent = data.fastest_algorithm || '—';
-      const fastKey = Object.keys(data.results).find(k => data.results[k].algorithm_name === data.fastest_algorithm);
-      winnerTimeVal.textContent = fastKey ? `${data.results[fastKey].execution_time_ms.toFixed(2)} ms` : '—';
+      winnerTimeVal.textContent = fastItem ? `${fastItem.execution_time_ms.toFixed(2)} ms` : '—';
 
       // Populate comparison table
       comparisonTableBody.innerHTML = Object.entries(data.results).map(([key, item]) => {
@@ -1045,11 +1063,11 @@
             <td><strong>${item.algorithm_name}</strong></td>
             <td><span class="status-pill ${item.success ? 'online' : 'offline'}">${item.success ? 'Success' : 'Failed'}</span></td>
             <td>
-              ${item.total_cost.toFixed(1)}
+              ${item.success ? item.total_cost.toFixed(1) : '—'}
               ${isBestCost ? '<span class="badge-winner">Lowest Cost</span>' : ''}
             </td>
             <td>
-              ${item.steps}
+              ${item.success ? item.steps : '—'}
               ${isShortestSteps ? '<span class="badge-winner">Min Hops</span>' : ''}
             </td>
             <td>
@@ -1062,7 +1080,7 @@
             </td>
             <td style="font-size:0.75rem; color:var(--text-secondary);">${item.optimality_guarantee}</td>
             <td>
-              <button type="button" class="btn-preview-route" data-preview-algo="${key}">View Route</button>
+              <button type="button" class="btn-preview-route" data-preview-algo="${key}" ${!item.success ? 'disabled' : ''}>View Route</button>
             </td>
           </tr>
         `;
@@ -1087,12 +1105,13 @@
       // Comparison Summary
       comparisonSummaryText.textContent = data.comparison_summary;
 
+      // Open modal BEFORE measuring chart container widths so clientWidth > 0
+      compareModalOverlay.classList.add('active');
+
       // Draw Comparison Charts
       drawComparisonCharts(data.results);
 
-      // Open Modal
-      compareModalOverlay.classList.add('active');
-      logActivity(`Ran benchmark comparison of all 4 algorithms.`, 'system');
+      logActivity(`Ran benchmark comparison of all ${Object.keys(data.results).length} algorithms.`, 'system');
     } catch (err) {
       console.error('Comparison error:', err);
       showToast(`Comparison failed: ${err.message}`, 'error');
@@ -1101,18 +1120,17 @@
     }
   }
 
-  // --- Render High-Fidelity Canvas Bar Charts ---
-  function drawComparisonCharts(results) {
-    const algos = ['astar', 'dijkstra', 'greedy', 'bfs'];
-    const labels = ['A*', 'Dijkstra', 'Greedy', 'BFS'];
-    const colors = ['#38bdf8', '#10b981', '#f59e0b', '#a855f7'];
+  // --- Render High-Fidelity Canvas Bar Charts (Supports 4 or 9+ algorithms cleanly) ---
+  function renderMultiBarCharts(labels, costs, nodes, steps, times, costUnit = '', stepUnit = '') {
+    const palette = ['#38bdf8', '#22d3ee', '#818cf8', '#10b981', '#34d399', '#f59e0b', '#fb923c', '#a855f7', '#f43f5e'];
 
     function renderBarChart(canvasId, values, unit) {
       const chartCanvas = document.getElementById(canvasId);
       if (!chartCanvas) return;
       const cCtx = chartCanvas.getContext('2d');
       const dpr = window.devicePixelRatio || 1;
-      const w = chartCanvas.parentElement.clientWidth - 28 || 320;
+      const parentW = chartCanvas.parentElement ? chartCanvas.parentElement.clientWidth : 0;
+      const w = Math.max(360, parentW > 40 ? parentW - 28 : 440);
       const h = 180;
       chartCanvas.width = w * dpr;
       chartCanvas.height = h * dpr;
@@ -1121,56 +1139,81 @@
 
       cCtx.clearRect(0, 0, w, h);
 
+      const n = Math.max(1, labels.length);
       const maxVal = Math.max(...values, 1);
-      const barWidth = Math.floor(w / 6);
+      const leftPad = 24;
+      const rightPad = 10;
+      const plotW = w - leftPad - rightPad;
+      const slotW = plotW / n;
+      const barWidth = Math.max(12, Math.floor(slotW * 0.62));
       const chartBottom = h - 30;
-      const chartTop = 20;
+      const chartTop = 22;
       const maxBarHeight = chartBottom - chartTop;
 
       // Draw Axes
       cCtx.strokeStyle = '#2d3b52';
       cCtx.lineWidth = 1;
       cCtx.beginPath();
-      cCtx.moveTo(30, chartTop);
-      cCtx.lineTo(30, chartBottom);
-      cCtx.lineTo(w - 10, chartBottom);
+      cCtx.moveTo(leftPad, chartTop);
+      cCtx.lineTo(leftPad, chartBottom);
+      cCtx.lineTo(w - rightPad, chartBottom);
       cCtx.stroke();
 
-      // Draw Bars
-      algos.forEach((k, idx) => {
-        const val = values[idx];
+      labels.forEach((lbl, idx) => {
+        const val = values[idx] || 0;
         const barH = (val / maxVal) * maxBarHeight;
-        const x = 45 + idx * (barWidth + 14);
+        const x = leftPad + idx * slotW + (slotW - barWidth) / 2;
         const y = chartBottom - barH;
 
-        // Bar Fill
-        cCtx.fillStyle = colors[idx];
+        cCtx.fillStyle = palette[idx % palette.length];
         cCtx.fillRect(x, y, barWidth, barH);
 
-        // Value text
         cCtx.fillStyle = '#f0f4f8';
-        cCtx.font = '10px "JetBrains Mono", monospace';
+        cCtx.font = '9px "JetBrains Mono", monospace';
         cCtx.textAlign = 'center';
         const displayVal = typeof val === 'number' && val % 1 !== 0 ? val.toFixed(1) : val;
         cCtx.fillText(`${displayVal}${unit}`, x + barWidth / 2, Math.max(12, y - 5));
 
-        // Label
         cCtx.fillStyle = '#9cb0c9';
-        cCtx.font = '11px Inter, sans-serif';
-        cCtx.fillText(labels[idx], x + barWidth / 2, chartBottom + 16);
+        cCtx.font = '10px Inter, sans-serif';
+        cCtx.fillText(lbl, x + barWidth / 2, chartBottom + 16);
       });
     }
 
-    const costs = algos.map(k => results[k]?.total_cost || 0);
-    const nodes = algos.map(k => results[k]?.nodes_expanded || 0);
-    const steps = algos.map(k => results[k]?.steps || 0);
-    const times = algos.map(k => results[k]?.execution_time_ms || 0);
-
-    renderBarChart('chartCost', costs, '');
+    renderBarChart('chartCost', costs, costUnit);
     renderBarChart('chartNodes', nodes, '');
-    renderBarChart('chartSteps', steps, '');
+    renderBarChart('chartSteps', steps, stepUnit);
     renderBarChart('chartTime', times, 'ms');
   }
+
+  function drawComparisonCharts(results) {
+    const shortLabels = {
+      astar: 'A*',
+      bidirectional_astar: 'Bi-A*',
+      weighted_astar: 'W-A*',
+      dijkstra: 'Dijk',
+      bidirectional_dijkstra: 'Bi-Dijk',
+      greedy: 'Greedy',
+      beam: 'Beam',
+      bfs: 'BFS',
+      dfs: 'DFS'
+    };
+    const keys = Object.keys(results);
+    renderMultiBarCharts(
+      keys.map(k => shortLabels[k] || k),
+      keys.map(k => results[k]?.total_cost || 0),
+      keys.map(k => results[k]?.nodes_expanded || 0),
+      keys.map(k => results[k]?.steps || 0),
+      keys.map(k => results[k]?.execution_time_ms || 0),
+      '',
+      ''
+    );
+  }
+
+  window.PlannerUtils = {
+    showToast,
+    renderMultiBarCharts
+  };
 
   // --- Canvas Interaction: Mouse / Touch Events ---
   function getCellFromMouseEvent(e) {
@@ -1303,23 +1346,90 @@
     renderGrid();
   });
 
+  // --- View & Mode Switching ---
+  function switchTo108View() {
+    document.body.dataset.view = '108';
+    document.body.className = 'mode-ambulance view-108';
+    btnMode108System?.classList.add('active');
+    btnModeRoadMap.classList.remove('active');
+    btnModeAmbulance.classList.remove('active');
+    btnModeWarehouse.classList.remove('active');
+
+    dispatch108Section?.classList.remove('is-hidden');
+    roadWorkspaceSection.classList.add('is-hidden');
+    gridWorkspaceSection.classList.add('is-hidden');
+
+    brandIconEl.textContent = '🚨';
+    brandSubtitleEl.textContent = '108 Multi-Role Emergency Dispatch, Live GPS Tracking & Hospital Pre-Arrival Coordination';
+    disclaimerTextEl.innerHTML =
+      '<strong>108 Multi-Role Dispatch &amp; Live Tracking System:</strong> Real-time coordination across Caller 108 Intake, Nearest Free Ambulance Assignment, Family Live Tracker, Pre-Arrival Hospital ER Triage, Driver/EMT Telemetry &amp; Traffic Police Green-Corridor Control.';
+
+    window.Dispatch108App?.onActivate();
+  }
+
+  function switchToRoadMapView() {
+    document.body.dataset.view = 'road';
+    document.body.className = 'mode-ambulance view-road';
+    btnMode108System?.classList.remove('active');
+    btnModeRoadMap.classList.add('active');
+    btnModeAmbulance.classList.remove('active');
+    btnModeWarehouse.classList.remove('active');
+
+    dispatch108Section?.classList.add('is-hidden');
+    roadWorkspaceSection.classList.remove('is-hidden');
+    gridWorkspaceSection.classList.add('is-hidden');
+
+    brandIconEl.textContent = '🗺️';
+    brandSubtitleEl.textContent = 'Real-World OpenStreetMap Traffic Routing & 2D Grid AI Search • 9 Algorithms';
+    disclaimerTextEl.innerHTML =
+      '<strong>Smart Minimal-Input City Routing (Option B):</strong> Click anywhere on the real OpenStreetMap street network to set an emergency. Dispatch Hub & fastest-ETA Hospital are selected automatically with 9 custom Python search algorithms.';
+
+    window.RoadMapPlanner?.onActivate();
+  }
+
+  function switchToGridView(mode) {
+    document.body.dataset.view = 'grid';
+    state.mode = mode;
+    btnMode108System?.classList.remove('active');
+    btnModeRoadMap.classList.remove('active');
+    btnModeAmbulance.classList.toggle('active', mode === 'ambulance');
+    btnModeWarehouse.classList.toggle('active', mode === 'warehouse');
+
+    dispatch108Section?.classList.add('is-hidden');
+    roadWorkspaceSection.classList.add('is-hidden');
+    gridWorkspaceSection.classList.remove('is-hidden');
+
+    disclaimerTextEl.innerHTML =
+      '<strong>Academic Simulation:</strong> Educational pathfinding demonstrator on a 25×25 weighted lattice. Green corridor signals and signal-delay savings are modeled for comparative heuristic visualization.';
+
+    updateModeUI();
+    setupCanvasDPI();
+    loadPreset(MODE_CONFIG[mode].defaultPreset);
+  }
+
+  function triggerActiveComparison() {
+    if ((document.body.dataset.view === 'road' || document.body.dataset.view === '108') && window.RoadMapPlanner) {
+      if (document.body.dataset.view === '108') {
+        switchToRoadMapView();
+      }
+      window.RoadMapPlanner.runComparison();
+    } else {
+      runComparison();
+    }
+  }
+
   // --- Event Bindings & Controls Setup ---
   function setupEventListeners() {
     // Mode Switcher
+    btnMode108System?.addEventListener('click', switchTo108View);
+    btnModeRoadMap.addEventListener('click', switchToRoadMapView);
+
     btnModeAmbulance.addEventListener('click', () => {
-      state.mode = 'ambulance';
-      btnModeAmbulance.classList.add('active');
-      btnModeWarehouse.classList.remove('active');
-      updateModeUI();
-      loadPreset(MODE_CONFIG.ambulance.defaultPreset);
+      switchToGridView('ambulance');
     });
 
     btnModeWarehouse.addEventListener('click', () => {
-      state.mode = 'warehouse';
-      btnModeWarehouse.classList.add('active');
-      btnModeAmbulance.classList.remove('active');
-      updateModeUI();
-      loadPreset(MODE_CONFIG.warehouse.defaultPreset);
+      switchToGridView('warehouse');
     });
 
     // Algorithm Selector
@@ -1423,8 +1533,8 @@
     });
 
     // Comparison Modal
-    btnCompareModal.addEventListener('click', runComparison);
-    btnRerunCompare.addEventListener('click', runComparison);
+    btnCompareModal.addEventListener('click', triggerActiveComparison);
+    btnRerunCompare.addEventListener('click', triggerActiveComparison);
     btnCloseCompareModal.addEventListener('click', () => compareModalOverlay.classList.remove('active'));
     btnCloseCompareFooter.addEventListener('click', () => compareModalOverlay.classList.remove('active'));
 
@@ -1445,7 +1555,14 @@
 
     // Keyboard Shortcuts
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+      if (e.key === 'c' || e.key === 'C') {
+        triggerActiveComparison();
+        return;
+      }
+
+      if (document.body.dataset.view === 'road' || document.body.dataset.view === '108') return;
 
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
@@ -1456,8 +1573,6 @@
         } else {
           runSolve();
         }
-      } else if (e.key === 'c' || e.key === 'C') {
-        runComparison();
       } else if (e.key === 'r' || e.key === 'R') {
         resetPathAndSimulation();
       }
@@ -1467,8 +1582,6 @@
   // --- Initial Startup ---
   async function initializeApp() {
     setupEventListeners();
-    updateModeUI();
-    setupCanvasDPI();
 
     // Check backend health
     try {
@@ -1485,8 +1598,16 @@
       logActivity(`Could not reach backend API at /api/health`, 'hazard');
     }
 
-    // Load initial scenario
+    // Prepare 25x25 grid state in background and activate requested workspace (108 Multi-Role default)
     await loadPreset('urban_rush_hour');
+    const viewParam = new URLSearchParams(window.location.search).get('view');
+    if (viewParam === 'road') {
+      switchToRoadMapView();
+    } else if (viewParam === 'grid') {
+      switchToGridView('ambulance');
+    } else {
+      switchTo108View();
+    }
   }
 
   // Launch once DOM is ready

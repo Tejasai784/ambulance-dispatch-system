@@ -4,38 +4,45 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dynamic Emergency Ambulance & Medical Warehouse Robot Path Planner</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
-<body class="mode-ambulance">
+<body class="mode-ambulance view-108">
   <div class="app-container">
     
     <!-- Top Navigation Header -->
     <header class="header-bar">
       <div class="brand-section">
-        <div class="brand-icon" id="brandIcon">🚑</div>
+        <div class="brand-icon" id="brandIcon">🗺️</div>
         <div class="brand-text">
           <div class="brand-title-wrap">
             <h1 class="brand-title">Dynamic Path Planner</h1>
             <span class="badge-capstone">AI Mini-Capstone</span>
           </div>
           <p class="brand-subtitle" id="brandSubtitle">
-            Emergency Ambulance & Medical Dispatch System • Informed & Uninformed 2D Grid Search
+            Real-World OpenStreetMap Traffic Routing & 2D Grid AI Search • 9 Algorithms
           </p>
         </div>
       </div>
 
       <!-- Mode Switcher -->
       <div class="mode-switch-container">
-        <label class="mode-label">Simulation Mode:</label>
+        <label class="mode-label">Workspace:</label>
         <div class="mode-toggle-group" role="group" aria-label="Simulation Mode">
-          <button type="button" class="mode-btn active" id="btnModeAmbulance" data-mode="ambulance">
-            <span class="btn-icon">🚑</span> Ambulance Dispatch
+          <button type="button" class="mode-btn active" id="btnMode108System" data-mode="108_dispatch">
+            <span class="btn-icon">🚨</span> 108 Live System
+          </button>
+          <button type="button" class="mode-btn" id="btnModeRoadMap" data-mode="road_map">
+            <span class="btn-icon">🗺️</span> Real City Map
+          </button>
+          <button type="button" class="mode-btn" id="btnModeAmbulance" data-mode="ambulance">
+            <span class="btn-icon">🚑</span> 25×25 Ambulance
           </button>
           <button type="button" class="mode-btn" id="btnModeWarehouse" data-mode="warehouse">
-            <span class="btn-icon">🤖</span> Medical Warehouse
+            <span class="btn-icon">🤖</span> 25×25 Warehouse
           </button>
         </div>
       </div>
@@ -45,8 +52,8 @@
         <button type="button" class="btn-secondary" id="btnHelpModal" title="Algorithm Theory & Documentation">
           📖 Theory & Guide
         </button>
-        <button type="button" class="btn-primary-glow" id="btnCompareModal" title="Compare all 4 search algorithms on this grid">
-          📊 Compare All Algorithms
+        <button type="button" class="btn-primary-glow" id="btnCompareModal" title="Compare all 9 search algorithms">
+          📊 Compare All 9 Algorithms
         </button>
       </div>
     </header>
@@ -54,16 +61,806 @@
     <!-- Academic Disclaimer Banner -->
     <div class="disclaimer-banner">
       <span class="disclaimer-icon">ℹ️</span>
-      <span class="disclaimer-text">
-        <strong>Academic Simulation:</strong> Educational pathfinding demonstrator on a 25×25 weighted lattice. Green corridor signals and signal-delay savings are modeled for comparative heuristic visualization.
+      <span class="disclaimer-text" id="disclaimerText">
+        <strong>108 Multi-Role Dispatch &amp; Live Tracking System:</strong> Real-time coordination across Caller 108 Intake, Nearest Free Ambulance Assignment, Family Live Tracker, Pre-Arrival Hospital ER Triage, Driver/EMT Telemetry &amp; Traffic Police Green-Corridor Control.
       </span>
       <span class="server-status-pill online" id="serverStatusPill">
         <span class="status-dot"></span> Backend Online
       </span>
     </div>
 
-    <!-- Main Workspace Grid + Controls -->
-    <main class="workspace-layout">
+    <!-- =====================================================================
+         WORKSPACE 0: 108 MULTI-ROLE AMBULANCE DISPATCH & LIVE TRACKING
+         ===================================================================== -->
+    <section class="dispatch-108-wrapper" id="dispatch108Section">
+      <!-- Role Sub-Navigation Bar -->
+      <div class="role-subbar">
+        <div class="role-tabs" id="role108Nav" role="tablist" aria-label="108 System Roles">
+          <button type="button" class="role-tab active" data-role="caller" id="tabRoleCaller">🚨 Caller 108 Request</button>
+          <button type="button" class="role-tab" data-role="family" id="tabRoleFamily">👨‍👩‍👧 Family Tracker</button>
+          <button type="button" class="role-tab" data-role="hospital" id="tabRoleHospital">🏥 Hospital ER</button>
+          <button type="button" class="role-tab" data-role="driver" id="tabRoleDriver">🚑 Driver / EMT</button>
+          <button type="button" class="role-tab" data-role="police" id="tabRolePolice">🚓 Traffic Police</button>
+          <button type="button" class="role-tab" data-role="fleet" id="tabRoleFleet">🎛️ Fleet Control</button>
+        </div>
+
+        <div class="role-bar-tools">
+          <select id="sel108City" class="role-select" aria-label="City Network">
+            <option value="bengaluru_indiranagar">Bengaluru (Indiranagar)</option>
+            <option value="nyc_midtown">New York (Midtown)</option>
+            <option value="london_westminster">London (Westminster)</option>
+          </select>
+          <select id="sel108ActiveIncident" class="role-select role-select-inc" aria-label="Active Incident">
+            <option value="">No Active Incident Selected</option>
+          </select>
+          <span class="ws-live-pill" id="ws108StatusBadge">
+            <span class="ws-dot"></span> Live Sync
+          </span>
+          <button type="button" class="btn-utility-sm" id="btn108QuickReset" title="Reset city ambulances to 5 FREE">
+            ↺ Reset Fleet
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Column Multi-Role Stage -->
+      <main class="workspace-layout workspace-108-grid">
+        <!-- Left Sidebar: Role-Specific Console -->
+        <aside class="control-sidebar sidebar-108">
+
+          <!-- ROLE 1: CALLER 108 INTAKE -->
+          <div class="role-panel active" id="panel108Role-caller">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>1. Emergency Location Capture</h3>
+                <span class="tool-active-tag">Step 1</span>
+              </div>
+              <div class="location-btn-row">
+                <button type="button" class="btn-gps-action" id="btn108UseGPS">📍 Capture My GPS</button>
+                <button type="button" class="btn-utility-sm" id="btn108FillSample">🎲 Fill Sample Case</button>
+              </div>
+              <div class="osm-search-row">
+                <input type="text" id="inp108Address" class="text-input" placeholder="Search street / landmark (e.g., 100 Feet Road)...">
+                <button type="button" class="btn-utility-sm" id="btn108Geocode">Find</button>
+              </div>
+              <div class="captured-loc-card" id="disp108CapturedCoords">
+                Click on map, search address, or use GPS to lock emergency pickup spot.
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>2. Caller &amp; Pre-Arrival Patient Details</h3>
+                <span class="badge-assumption">To Hospital ER</span>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="inp108CallerName">Caller Name *</label>
+                  <input type="text" id="inp108CallerName" class="text-input" value="Ananya Rao">
+                </div>
+                <div class="form-group">
+                  <label for="inp108CallerPhone">Caller Phone *</label>
+                  <input type="text" id="inp108CallerPhone" class="text-input" value="+91-98450-11223">
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="inp108PatientName">Patient Name</label>
+                  <input type="text" id="inp108PatientName" class="text-input" value="Rajesh Kumar">
+                </div>
+                <div class="form-group">
+                  <label for="inp108PatientAge">Age / Gender</label>
+                  <div class="inline-age-gender">
+                    <input type="number" id="inp108PatientAge" class="text-input" value="56" min="0" max="120">
+                    <select id="sel108PatientGender" class="select-input">
+                      <option value="Male" selected>M</option>
+                      <option value="Female">F</option>
+                      <option value="Other">O</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="sel108EmergencyType">Emergency Type</label>
+                  <select id="sel108EmergencyType" class="select-input">
+                    <option value="Cardiac Arrest / Chest Pain" selected>Cardiac Arrest / Chest Pain</option>
+                    <option value="Road Trauma / Accident">Road Trauma / Accident</option>
+                    <option value="Stroke / Neurological">Stroke / Neurological</option>
+                    <option value="Respiratory Distress">Respiratory Distress</option>
+                    <option value="Severe Bleeding / Injury">Severe Bleeding / Injury</option>
+                    <option value="Obstetric Emergency">Obstetric Emergency</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sel108Severity">Severity</label>
+                  <select id="sel108Severity" class="select-input">
+                    <option value="CRITICAL" selected>CRITICAL (Red)</option>
+                    <option value="HIGH">HIGH (Orange)</option>
+                    <option value="MODERATE">MODERATE (Amber)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="sel108Conscious">Conscious</label>
+                  <select id="sel108Conscious" class="select-input">
+                    <option value="Alert">Alert</option>
+                    <option value="Drowsy" selected>Drowsy</option>
+                    <option value="Unconscious">Unconscious</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sel108Breathing">Breathing</label>
+                  <select id="sel108Breathing" class="select-input">
+                    <option value="Normal">Normal</option>
+                    <option value="Labored" selected>Labored</option>
+                    <option value="Absent">Absent</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sel108BloodGroup">Blood Group</label>
+                  <select id="sel108BloodGroup" class="select-input">
+                    <option value="O+" selected>O+</option>
+                    <option value="O-">O-</option>
+                    <option value="A+">A+</option>
+                    <option value="B+">B+</option>
+                    <option value="AB+">AB+</option>
+                    <option value="Unknown">Unknown</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="inp108Symptoms">Clinical Notes / Visible Symptoms</label>
+                <textarea id="inp108Symptoms" class="text-input text-area-sm" rows="2">Acute chest pain radiating to left arm, heavy sweating.</textarea>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>3. Smart 108 Dispatch Options</h3>
+              </div>
+              <div class="form-group">
+                <label for="sel108PreferredHospital">Destination Hospital:</label>
+                <select id="sel108PreferredHospital" class="select-input">
+                  <option value="">Auto-Select Fastest ETA Hospital (Recommended)</option>
+                </select>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="sel108Traffic">Traffic Condition</label>
+                  <select id="sel108Traffic" class="select-input">
+                    <option value="rush_hour" selected>Rush Hour</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="free_flow">Free Flow</option>
+                    <option value="storm">Storm / Hazard</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sel108Algorithm">Routing Algorithm</label>
+                  <select id="sel108Algorithm" class="select-input">
+                    <option value="astar" selected>A* Search</option>
+                    <option value="bidirectional_astar">Bidirectional A*</option>
+                    <option value="dijkstra">Dijkstra</option>
+                    <option value="bidirectional_dijkstra">Bidirectional Dijkstra</option>
+                    <option value="greedy_bfs">Greedy Best-First</option>
+                  </select>
+                </div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="chk108NotifyPolice" checked>
+                <span class="toggle-slider"></span>
+                <span class="toggle-label">🚓 Send Green-Corridor Alert to Traffic Police</span>
+              </label>
+              <button type="button" class="btn-108-emergency-cta" id="btn108SubmitRequest">
+                🚨 REQUEST 108 &amp; ASSIGN NEAREST AMBULANCE
+              </button>
+            </section>
+          </div>
+
+          <!-- ROLE 2: FAMILY LIVE TRACKER -->
+          <div class="role-panel" id="panel108Role-family">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Family Live Tracking</h3>
+                <span class="tool-active-tag">Live Feed</span>
+              </div>
+              <div class="osm-search-row">
+                <input type="text" id="inp108TrackLookup" class="text-input" placeholder="Enter Tracking Token (e.g., TRK-A1B2C3) or Incident ID">
+                <button type="button" class="btn-utility-sm" id="btn108TrackLookup">Track</button>
+              </div>
+              <div class="share-link-box" id="box108ShareLink">
+                <div class="share-link-label">Shareable Family Tracking URL:</div>
+                <code class="share-link-code" id="txt108FamilyShareUrl">Dispatch an emergency to generate live share link</code>
+                <div class="location-btn-row" style="margin-top:6px;">
+                  <button type="button" class="btn-utility-sm" id="btn108CopyFamilyLink">🔗 Copy Family Link</button>
+                  <button type="button" class="btn-utility-sm" id="btn108OpenFamilyTab">↗ Open in New Tab</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Assigned Unit &amp; Destination</h3>
+              </div>
+              <div id="family108StatusCard" class="role-detail-card">
+                <div class="segment-item-placeholder">No active incident tracked yet. Request a 108 ambulance or pick one from the top dropdown.</div>
+              </div>
+            </section>
+          </div>
+
+          <!-- ROLE 3: HOSPITAL ER PRE-ARRIVAL CONSOLE -->
+          <div class="role-panel" id="panel108Role-hospital">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Hospital ER Inbound Queue</h3>
+                <span class="badge-assumption">Pre-Arrival</span>
+              </div>
+              <div class="form-group">
+                <label for="sel108HospitalFilter">Filter by Hospital:</label>
+                <select id="sel108HospitalFilter" class="select-input">
+                  <option value="">All City Hospitals (ER Monitor)</option>
+                </select>
+              </div>
+              <div id="hosp108InboundList" class="queue-card-list">
+                <div class="segment-item-placeholder">No inbound ambulances currently en route.</div>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Pre-Arrival Patient Triage &amp; Vitals</h3>
+              </div>
+              <div id="hosp108PatientPacket" class="role-detail-card">
+                <div class="segment-item-placeholder">Select an inbound incident to inspect pre-arrival triage packet and live EMT vitals.</div>
+              </div>
+              <div class="form-group" style="margin-top:8px;">
+                <label for="inp108HospitalNote">ER Preparation / Trauma Bay Note:</label>
+                <input type="text" id="inp108HospitalNote" class="text-input" placeholder="e.g., Trauma Bay 2 & Cath Team ready...">
+              </div>
+              <div class="hospital-ack-actions">
+                <button type="button" class="btn-hosp-bed" id="btn108AckBed">🛏️ Confirm ER Bed</button>
+                <button type="button" class="btn-hosp-icu" id="btn108AckIcu">🫀 ICU Ready</button>
+                <button type="button" class="btn-hosp-divert" id="btn108AckDivert">⚠️ Divert Next Hospital</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- ROLE 4: AMBULANCE DRIVER / EMT CONSOLE -->
+          <div class="role-panel" id="panel108Role-driver">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Driver GPS &amp; Mission Control</h3>
+                <span class="tool-active-tag">Onboard Unit</span>
+              </div>
+              <div class="form-group">
+                <label for="sel108DriverAmbulance">Select Ambulance Unit:</label>
+                <select id="sel108DriverAmbulance" class="select-input"></select>
+              </div>
+              <div id="driver108MissionSummary" class="role-detail-card">
+                <div class="segment-item-placeholder">Select an ambulance with an active mission.</div>
+              </div>
+              <div class="driver-gps-actions">
+                <button type="button" class="btn-run-primary" id="btn108DriverAutoDrive">▶️ Start Live GPS Drive</button>
+                <button type="button" class="btn-utility-sm" id="btn108DriverStepGps">⏭️ Step GPS</button>
+                <button type="button" class="btn-tool-hazard" id="btn108DriverRoadblock">⛔ Report Roadblock Ahead</button>
+              </div>
+              <div class="driver-lifecycle-grid">
+                <button type="button" class="btn-lifecycle" id="btn108StatusEnRoute">🚑 Depart / En Route</button>
+                <button type="button" class="btn-lifecycle" id="btn108StatusArrivedScene">📍 Arrived at Scene</button>
+                <button type="button" class="btn-lifecycle" id="btn108StatusPickedUp">🧑‍⚕️ Patient Picked Up</button>
+                <button type="button" class="btn-lifecycle" id="btn108StatusArrivedHospital">🏥 Arrived Hospital</button>
+                <button type="button" class="btn-lifecycle btn-lifecycle-complete" id="btn108StatusComplete">✅ Complete &amp; Free Unit</button>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>EMT Live Vitals Transmission</h3>
+                <span class="badge-assumption">To Hospital</span>
+              </div>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="inp108EmtBp">BP (mmHg)</label>
+                  <input type="text" id="inp108EmtBp" class="text-input" value="106/70">
+                </div>
+                <div class="form-group">
+                  <label for="inp108EmtPulse">Pulse (bpm)</label>
+                  <input type="number" id="inp108EmtPulse" class="text-input" value="112" min="0" max="250">
+                </div>
+                <div class="form-group">
+                  <label for="inp108EmtSpo2">SpO₂ (%)</label>
+                  <input type="number" id="inp108EmtSpo2" class="text-input" value="94" min="0" max="100">
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="sel108EmtConscious">Consciousness</label>
+                  <select id="sel108EmtConscious" class="select-input">
+                    <option value="Alert">Alert</option>
+                    <option value="Drowsy" selected>Drowsy</option>
+                    <option value="Unconscious">Unconscious</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="sel108EmtBreathing">Breathing</label>
+                  <select id="sel108EmtBreathing" class="select-input">
+                    <option value="Normal">Normal</option>
+                    <option value="Labored" selected>Labored</option>
+                    <option value="Assisted">Assisted (O₂/BVM)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="inp108EmtNotes">Paramedic Clinical Update:</label>
+                <input type="text" id="inp108EmtNotes" class="text-input" value="IV line established, O2 4L/min, ECG monitored.">
+              </div>
+              <button type="button" class="btn-hosp-icu" style="width:100%;" id="btn108PushVitals">
+                📡 Transmit Vitals Pre-Arrival to Hospital
+              </button>
+            </section>
+          </div>
+
+          <!-- ROLE 5: TRAFFIC POLICE GREEN-CORRIDOR CONSOLE -->
+          <div class="role-panel" id="panel108Role-police">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Traffic Police Green-Corridor Alerts</h3>
+                <span class="tool-active-tag">Control PCR</span>
+              </div>
+              <div id="police108AlertsList" class="queue-card-list">
+                <div class="segment-item-placeholder">No active green-corridor clearance requests.</div>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Corridor Intersections &amp; Actions</h3>
+              </div>
+              <div id="police108StreetsList" class="segment-breakdown-list">
+                <div class="segment-item-placeholder">Select an alerted incident to inspect congested road segments along its corridor.</div>
+              </div>
+              <div class="form-group" style="margin-top:8px;">
+                <label for="inp108PoliceUnit">Dispatch Officer / PCR Unit:</label>
+                <input type="text" id="inp108PoliceUnit" class="text-input" value="Traffic Control PCR-04">
+              </div>
+              <div class="form-group">
+                <label for="inp108PoliceNotes">Clearance Note:</label>
+                <input type="text" id="inp108PoliceNotes" class="text-input" value="Junction signals overridden to Green Wave">
+              </div>
+              <div class="police-action-stack">
+                <button type="button" class="btn-utility-sm" id="btn108PoliceClearing">🚨 Acknowledge &amp; Deploy Units</button>
+                <button type="button" class="btn-police-green" id="btn108PoliceGreenWave">🟢 Clear Green Corridor (Boost Speed &amp; ETA)</button>
+                <button type="button" class="btn-tool-hazard" id="btn108PoliceBlockStreet">⛔ Flag Route Roadblock / Force Detour</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- ROLE 6: FLEET CONTROL CENTER -->
+          <div class="role-panel" id="panel108Role-fleet">
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Multi-Window Live Demo Launcher</h3>
+              </div>
+              <p class="hint-text">Open multiple role tabs side-by-side — actions sync instantaneously over WebSockets.</p>
+              <div class="location-btn-row">
+                <button type="button" class="btn-utility-sm" data-open-role="family" id="btnLaunchTabFamily">↗ Family Tab</button>
+                <button type="button" class="btn-utility-sm" data-open-role="hospital" id="btnLaunchTabHospital">↗ Hospital Tab</button>
+                <button type="button" class="btn-utility-sm" data-open-role="police" id="btnLaunchTabPolice">↗ Police Tab</button>
+                <button type="button" class="btn-utility-sm" data-open-role="driver" id="btnLaunchTabDriver">↗ Driver Tab</button>
+              </div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>Live Ambulance Fleet (Nearest FREE)</h3>
+                <button type="button" class="btn-utility-sm" id="btn108FleetReset">↺ Reset Fleet</button>
+              </div>
+              <div id="fleet108RosterList" class="queue-card-list"></div>
+            </section>
+
+            <section class="panel-section">
+              <div class="section-header">
+                <h3>All City 108 Incidents</h3>
+              </div>
+              <div id="fleet108IncidentsList" class="queue-card-list"></div>
+            </section>
+          </div>
+
+        </aside>
+
+        <!-- Center Stage: Shared Live Multi-Role Map -->
+        <section class="simulation-stage">
+          <div class="canvas-hud">
+            <div class="hud-route-flow">
+              <span class="hud-pill hud-token" id="hud108Token">No Active Case</span>
+              <span class="hud-pill hud-phase" id="hud108StatusBadge">STANDBY</span>
+              <span class="hud-pill hud-eta-pill" id="hud108EtaBadge">ETA: —</span>
+              <span class="hud-pill" id="hud108DistBadge">Dist: — km</span>
+            </div>
+            <div class="hud-live-status">
+              <span class="status-badge" id="hud108HospBadge">🏥 Hosp: —</span>
+              <span class="status-badge" id="hud108PoliceBadge">🚓 Police: —</span>
+            </div>
+          </div>
+
+          <div class="canvas-viewport map-viewport" id="map108Viewport">
+            <div id="map108" class="leaflet-map-host"></div>
+          </div>
+
+          <div class="playback-bar road-playback-bar">
+            <div class="road-map-hint" id="map108Hint">
+              💡 <strong>Caller Role:</strong> Click anywhere on the street map or tap "Capture My GPS" -> submit 108 Request -> watch nearest FREE ambulance route, Hospital pre-arrival ER &amp; Traffic Police update live!
+            </div>
+            <div class="playback-speed">
+              <button type="button" class="btn-utility-sm" id="btn108FitBounds">⌖ Fit Mission Route</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Sidebar: Cross-Role Telemetry & Audit Timeline -->
+        <aside class="analytics-sidebar">
+          <section class="panel-section">
+            <div class="section-header">
+              <h3>Live Mission Progress</h3>
+              <span class="kpi-unit" id="badge108Algo">A*</span>
+            </div>
+            <div class="stepper-108" id="timeline108Stepper">
+              <div class="step-item" data-step="ASSIGNED">1. Nearest FREE Ambulance Assigned</div>
+              <div class="step-item" data-step="EN_ROUTE_TO_PATIENT">2. En Route to Caller Pickup</div>
+              <div class="step-item" data-step="AT_SCENE">3. Paramedics Arrived at Scene</div>
+              <div class="step-item" data-step="TRANSPORTING">4. Transporting Patient -> Hospital</div>
+              <div class="step-item" data-step="ARRIVED_HOSPITAL">5. Arrived at Hospital ER</div>
+              <div class="step-item" data-step="COMPLETED">6. Handover Complete &amp; Unit Free</div>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-header">
+              <h3>Hospital Pre-Arrival Summary</h3>
+              <span class="kpi-unit" id="summary108HospAck">PENDING</span>
+            </div>
+            <div id="summary108HospitalCard" class="role-detail-card">
+              <div class="segment-item-placeholder">Pre-arrival patient details &amp; vitals appear here immediately after 108 dispatch.</div>
+            </div>
+          </section>
+
+          <section class="panel-section flex-grow">
+            <div class="section-header">
+              <h3>Real-Time Role Sync Feed</h3>
+              <span class="tool-active-tag">WebSocket</span>
+            </div>
+            <div class="activity-log-container" id="audit108Feed">
+              <div class="log-entry system">
+                <span class="log-time">[System]</span>
+                <span class="log-msg">Waiting for live 108 events over /ws/live...</span>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </section>
+
+    <!-- =====================================================================
+         WORKSPACE 1: REAL-WORLD STREET MAP (OPTION B)
+         ===================================================================== -->
+    <main class="workspace-layout is-hidden" id="roadWorkspaceSection">
+
+      <!-- Left Sidebar: Minimal-Input Controls -->
+      <aside class="control-sidebar">
+
+        <!-- 1. City & Live OSM Search -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>1. City Street Network</h3>
+            <span class="tool-active-tag">OSM Real Roads</span>
+          </div>
+
+          <div class="form-group">
+            <label for="roadCitySelect">Select Cached City District:</label>
+            <select id="roadCitySelect" class="form-select">
+              <option value="bengaluru_indiranagar">Bengaluru — Indiranagar / Manipal</option>
+            </select>
+          </div>
+
+          <div class="seed-control-group">
+            <label for="roadCustomLocationInput">Or Load Any City / Area (Live OSM):</label>
+            <div class="seed-input-row">
+              <input type="text" id="roadCustomLocationInput" placeholder="e.g. Connaught Place Delhi">
+              <button type="button" class="btn-small btn-apply" id="btnLoadLiveOsm">Fetch</button>
+            </div>
+            <p class="field-hint" id="roadNetworkStats">Loading street graph metadata...</p>
+          </div>
+        </section>
+
+        <!-- 2. Current Location & Nearby Hospital (Minimal-Input) -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>2. Current Location &amp; Hospital</h3>
+            <span class="badge-assumption">Low-Input UX</span>
+          </div>
+
+          <div class="smart-input-summary">
+            <div class="smart-step-row">
+              <span class="smart-badge">🚑 Current Location</span>
+              <span class="smart-val" id="roadOriginSummary">Auto: Nearest EMS Station</span>
+            </div>
+            <div class="seed-input-row" style="margin-top:6px;">
+              <input type="text" id="roadCurrentLocInput" list="roadStreetSuggestions" placeholder="Type street, area, or landmark...">
+              <datalist id="roadStreetSuggestions"></datalist>
+              <button type="button" class="btn-small btn-apply" id="btnSetCurrentLoc">Set</button>
+            </div>
+            <div class="smart-actions-mini">
+              <button type="button" class="btn-small" id="btnRoadUseGps" title="Use device GPS (auto-loads local streets if needed)">📍 My GPS</button>
+              <button type="button" class="btn-small" id="btnRoadPickOrigin" title="Click map to place Current Location manually">🖱️ Pick Map</button>
+              <button type="button" class="btn-small" id="btnRoadAutoOrigin" title="Reset to automatic nearest station">✨ Auto EMS</button>
+            </div>
+
+            <div class="smart-step-row" style="margin-top:10px;">
+              <span class="smart-badge emergency">📍 Patient / Accident</span>
+              <span class="smart-val" id="roadAccidentSummary">Click map to drop pin</span>
+            </div>
+
+            <div class="smart-step-row" style="margin-top:8px;">
+              <span class="smart-badge hospital">🏥 Destination Hospital</span>
+              <span class="smart-val" id="roadHospitalSummary">Auto: Fastest Nearby</span>
+            </div>
+            <div class="form-group" style="margin-top:6px; margin-bottom:0;">
+              <select id="roadHospitalOverride" class="form-select">
+                <option value="">✨ Auto-Select Fastest Nearby Hospital</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:10px; margin-bottom:0;">
+            <label class="checkbox-container">
+              <input type="checkbox" id="roadToggleWaypoint" checked>
+              <span class="checkmark"></span>
+              <span class="checkbox-label">Stop at Accident Site (uncheck for Direct to Hospital)</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 3. Traffic & AI Algorithm Controls -->
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>3. Traffic & AI Search</h3>
+          </div>
+
+          <div class="form-group">
+            <label for="roadAlgorithmSelect">Search Algorithm (9 Available):</label>
+            <select id="roadAlgorithmSelect" class="form-select">
+              <option value="astar">Traffic-Aware A* (Optimal ETA)</option>
+              <option value="bidirectional_astar">Bidirectional A* (Fast Optimal)</option>
+              <option value="weighted_astar">Weighted A* (w=1.5, Fast Bounded)</option>
+              <option value="dijkstra">Dijkstra / UCS (Uninformed Optimal)</option>
+              <option value="bidirectional_dijkstra">Bidirectional Dijkstra (Dual UCS)</option>
+              <option value="greedy">Greedy Best-First (Distance Heuristic)</option>
+              <option value="beam">Beam Search (k=35, Memory-Bounded)</option>
+              <option value="bfs">Breadth-First Search (Min Turns/Hops)</option>
+              <option value="dfs">Depth-First Search (Deep Uninformed)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="roadTrafficSelect">Live Traffic Condition:</label>
+            <select id="roadTrafficSelect" class="form-select">
+              <option value="rush_hour" selected>🚦 Rush Hour (Heavy Arterial Jams)</option>
+              <option value="moderate">🚗 Moderate City Traffic</option>
+              <option value="free_flow">🌙 Free-Flow (No Congestion)</option>
+              <option value="storm">⛈️ Severe Bottleneck / Storm</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="roadOptimizeSelect">Routing Objective:</label>
+            <select id="roadOptimizeSelect" class="form-select">
+              <option value="time" selected>⏱️ Fastest Travel Time (Traffic-Aware)</option>
+              <option value="distance">📏 Shortest Distance (Ignores Traffic)</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- 4. Dynamic Roadblocks -->
+        <section class="panel-section">
+          <div class="dynamic-obstacle-box" style="margin-top:0;">
+            <div class="dynamic-box-header">
+              <span class="pulse-beacon"></span>
+              <span class="dynamic-title">Dynamic Road Closures</span>
+            </div>
+            <p class="dynamic-desc">
+              Block any street mid-route to watch the ambulance dynamically compute a detour from its live GPS coordinate.
+            </p>
+            <div class="dynamic-buttons">
+              <button type="button" class="btn-hazard" id="btnRoadDropBlock">
+                🚧 Drop Roadblock Ahead on Route
+              </button>
+              <button type="button" class="btn-tool-hazard" id="btnRoadBlockTool">
+                🖱️ Click Any Street to Block / Unblock
+              </button>
+              <button type="button" class="btn-utility" id="btnRoadClearBlocks">
+                🧹 Clear All Road Closures (<span id="roadBlockedCount">0</span>)
+              </button>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- Center: Interactive Real Street Map -->
+      <section class="canvas-workspace">
+        <div class="playback-bar">
+          <div class="playback-primary-btns">
+            <button type="button" class="btn-action-primary" id="btnRoadRun">
+              <span class="btn-action-icon">▶</span> Dispatch Ambulance
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnRoadPause" disabled>
+              <span class="btn-action-icon">⏸</span> Pause
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnRoadStep" disabled>
+              <span class="btn-action-icon">⏭</span> Step
+            </button>
+            <button type="button" class="btn-action-secondary" id="btnRoadStop" disabled>
+              <span class="btn-action-icon">⏹</span> Reset
+            </button>
+          </div>
+
+          <div class="speed-control-wrap">
+            <label for="roadSpeedSlider">Speed:</label>
+            <input type="range" id="roadSpeedSlider" min="1" max="10" value="5" step="1">
+            <span class="speed-value" id="roadSpeedLabel">5x</span>
+            <label class="instant-checkbox-label">
+              <input type="checkbox" id="roadCheckInstant">
+              <span>Instant</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="map-viewport">
+          <div id="roadMap"></div>
+
+          <!-- Top Floating Map HUD -->
+          <div class="canvas-hud-top" id="roadHudBanner">
+            <span class="hud-item" id="roadHudText">
+              🖱️ <strong>1-Tap Dispatch:</strong> Click any road to drop the Emergency Pin — ambulance & fastest hospital are selected automatically.
+            </span>
+          </div>
+
+          <!-- Dynamic Replan Alert -->
+          <div class="replan-alert-banner" id="roadReplanBanner">
+            <span class="replan-badge">⚡ LIVE REROUTE</span>
+            <span class="replan-text" id="roadReplanText">Road closure detected! Recalculating route...</span>
+          </div>
+        </div>
+
+        <div class="legend-bar">
+          <div class="legend-item"><span class="legend-badge">🚑</span> <span>Dispatch / Ambulance</span></div>
+          <div class="legend-item"><span class="legend-badge">📍</span> <span>Accident Pin (1-Tap)</span></div>
+          <div class="legend-item"><span class="legend-badge">🏥</span> <span>Fastest Hospital</span></div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span> <span>Smooth Flow</span></div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#f59e0b;"></span> <span>Moderate Slowdown</span></div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#ef4444;"></span> <span>Heavy Traffic Jam</span></div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> <span>Explored Streets</span></div>
+          <div class="legend-item"><span class="legend-badge">⛔</span> <span>Closed Road</span></div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Road KPIs, Hospital Rankings & Street Directions -->
+      <aside class="metrics-sidebar">
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Live Route Telemetry</h3>
+            <span class="kpi-live-dot">● Real Graph</span>
+          </div>
+
+          <div class="kpi-cards-grid">
+            <div class="kpi-card">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Live Traffic ETA</span>
+                <span class="kpi-icon">⏱️</span>
+              </div>
+              <div class="kpi-value" id="roadKpiEta">—</div>
+              <div class="kpi-meta" id="roadKpiDelay">Free-flow vs delay</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Road Distance</span>
+                <span class="kpi-icon">📏</span>
+              </div>
+              <div class="kpi-value" id="roadKpiDist">—</div>
+              <div class="kpi-meta" id="roadKpiHops">Street segments</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Nodes Explored</span>
+                <span class="kpi-icon">🔍</span>
+              </div>
+              <div class="kpi-value" id="roadKpiNodes">—</div>
+              <div class="kpi-meta">Intersections visited</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-card-header">
+                <span class="kpi-title">Compute Time</span>
+                <span class="kpi-icon">⚡</span>
+              </div>
+              <div class="kpi-value" id="roadKpiTime">—</div>
+              <div class="kpi-meta">Python perf_counter</div>
+            </div>
+          </div>
+
+          <div class="optimality-banner">
+            <div class="optimality-header">
+              <span class="optimality-tag" id="roadOptimalityTag">Ready</span>
+            </div>
+            <p class="optimality-desc" id="roadOptimalityDesc">
+              Click any point on the street map or press "Dispatch Ambulance" to run live search.
+            </p>
+          </div>
+        </section>
+
+        <section class="panel-section" id="roadApproachPanel">
+          <div class="section-header">
+            <h3>Emergency Approach &amp; Survival Plan</h3>
+            <span class="badge-assumption">Simulated Guide</span>
+          </div>
+          <div class="approach-distance-bar" id="roadApproachDistanceBadge">
+            <span>Distance Between Places: <strong>— km</strong></span>
+          </div>
+          <div class="survival-window-pill high" id="roadSurvivalBadge">
+            Calculating response window...
+          </div>
+          <div class="approach-steps-list" id="roadApproachSteps">
+            <div class="segment-item-placeholder">
+              Dispatch to compute distance (km), traffic bottleneck strategy, and patient golden-window readiness.
+            </div>
+          </div>
+          <p class="signal-note" id="roadApproachDisclaimer" style="margin-top:6px;">
+            <em>*Academic Simulation:</em> Modeled 8-minute urban critical-care benchmark (not clinical advice).
+          </p>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Nearby Hospitals (km &amp; ETA)</h3>
+          </div>
+          <div class="segment-breakdown-list" id="roadHospitalRankList">
+            <div class="segment-item-placeholder">
+              Ranks candidate nearby hospitals by road distance (km) and live traffic ETA.
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h3>Turn-by-Turn Street Path</h3>
+          </div>
+          <div class="directions-list" id="roadDirectionsList">
+            <div class="segment-item-placeholder">Street-by-street route and traffic congestion levels appear here.</div>
+          </div>
+        </section>
+
+        <section class="panel-section flex-grow">
+          <div class="section-header">
+            <h3>Dispatch Event Log</h3>
+            <button type="button" class="btn-text-small" id="btnRoadClearLog">Clear</button>
+          </div>
+          <div class="activity-log-container" id="roadActivityLog">
+            <div class="log-entry system">
+              <span class="log-time">[Init]</span>
+              <span class="log-msg">Real-world street network module initialized.</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+    </main>
+
+    <!-- =====================================================================
+         WORKSPACE 2: 25x25 GRID SIMULATOR (AMBULANCE & WAREHOUSE ROBOT)
+         ===================================================================== -->
+    <main class="workspace-layout is-hidden" id="gridWorkspaceSection">
       
       <!-- Left Sidebar: Controls, Presets, Palette -->
       <aside class="control-sidebar">
@@ -110,12 +907,17 @@
           </div>
 
           <div class="form-group">
-            <label for="algorithmSelect">Search Algorithm:</label>
+            <label for="algorithmSelect">Search Algorithm (9 Available):</label>
             <select id="algorithmSelect" class="form-select">
               <option value="astar">Traffic-Aware A* (Optimal Cost)</option>
+              <option value="bidirectional_astar">Bidirectional A* (Dual-Wave Optimal)</option>
+              <option value="weighted_astar">Weighted A* (w=1.5, Fast Bounded)</option>
               <option value="dijkstra">Dijkstra / Uniform Cost (Optimal Cost)</option>
+              <option value="bidirectional_dijkstra">Bidirectional Dijkstra (Dual UCS)</option>
               <option value="greedy">Greedy Best-First (Fast Heuristic)</option>
+              <option value="beam">Beam Search (k=20, Bounded)</option>
               <option value="bfs">Breadth-First Search (Min Steps)</option>
+              <option value="dfs">Depth-First Search (Deep Uninformed)</option>
             </select>
           </div>
 
@@ -437,9 +1239,9 @@
     <div class="modal-card modal-large">
       <div class="modal-header">
         <div class="modal-title-wrap">
-          <h2>Benchmark Comparison: All 4 Search Algorithms</h2>
-          <p class="modal-subtitle">
-            Actual metrics calculated from concurrent execution on the identical 25×25 grid state.
+          <h2 id="compareModalTitle">Benchmark Comparison: All 9 AI Search Algorithms</h2>
+          <p class="modal-subtitle" id="compareModalSubtitle">
+            Actual metrics calculated from concurrent execution on the identical map & traffic state.
           </p>
         </div>
         <button type="button" class="modal-close-btn" id="btnCloseCompareModal">&times;</button>
@@ -450,7 +1252,7 @@
         <!-- Comparative KPI Winners Banner -->
         <div class="comparison-winners-grid" id="comparisonWinnersGrid">
           <div class="winner-card" id="winnerCostCard">
-            <span class="winner-label">🏆 Lowest Traversal Cost</span>
+            <span class="winner-label" id="winnerCostLabel">🏆 Lowest Cost / Fastest ETA</span>
             <span class="winner-name" id="winnerCostName">—</span>
             <span class="winner-val" id="winnerCostVal">—</span>
           </div>
@@ -460,7 +1262,7 @@
             <span class="winner-val" id="winnerNodesVal">—</span>
           </div>
           <div class="winner-card" id="winnerStepsCard">
-            <span class="winner-label">👣 Shortest Step Count</span>
+            <span class="winner-label" id="winnerStepsLabel">👣 Shortest Steps / Distance</span>
             <span class="winner-name" id="winnerStepsName">—</span>
             <span class="winner-val" id="winnerStepsVal">—</span>
           </div>
@@ -478,8 +1280,8 @@
               <tr>
                 <th>Algorithm</th>
                 <th>Status</th>
-                <th>Total Cost</th>
-                <th>Steps (Hops)</th>
+                <th id="compColCostHeader">Total Cost / ETA</th>
+                <th id="compColStepsHeader">Steps / Distance</th>
                 <th>Nodes Expanded</th>
                 <th>Runtime (ms)</th>
                 <th>Optimality Guarantee</th>
@@ -497,7 +1299,7 @@
           <h3>Visual Metric Comparison</h3>
           <div class="charts-grid">
             <div class="chart-box">
-              <div class="chart-title">Path Traversal Cost (Lower is better)</div>
+              <div class="chart-title" id="chartCostTitle">Path Cost / ETA (Lower is better)</div>
               <canvas id="chartCost" width="360" height="200"></canvas>
             </div>
             <div class="chart-box">
@@ -505,7 +1307,7 @@
               <canvas id="chartNodes" width="360" height="200"></canvas>
             </div>
             <div class="chart-box">
-              <div class="chart-title">Path Steps / Hops (Hop length)</div>
+              <div class="chart-title" id="chartStepsTitle">Path Steps / Distance</div>
               <canvas id="chartSteps" width="360" height="200"></canvas>
             </div>
             <div class="chart-box">
@@ -519,14 +1321,15 @@
         <div class="comparison-analysis-box">
           <h3>Capstone Search Analysis & Trade-Offs</h3>
           <p id="comparisonSummaryText">
-            Run a comparison to generate automated algorithmic trade-off insights based on current grid terrain.
+            Run a comparison to generate automated algorithmic trade-off insights based on current map terrain and traffic.
           </p>
           <div class="tradeoff-notes">
             <ul>
-              <li><strong>Traffic-Aware A*:</strong> Balances cumulative path cost $g(n)$ with remaining distance heuristic $h(n)$. Prunes unpromising search directions while guaranteeing minimal travel cost on non-negative weighted graphs.</li>
-              <li><strong>Dijkstra (Uniform Cost Search):</strong> Expands lowest cumulative cost nodes radially. Finds mathematically optimal cost but expands significantly more nodes than A* because it lacks heuristic direction.</li>
-              <li><strong>Greedy Best-First:</strong> Prioritizes solely heuristic distance $h(n)$. Frequently visits the fewest nodes in open space, but can fall into expensive traffic traps or cul-de-sacs since it ignores $g(n)$.</li>
-              <li><strong>Breadth-First Search (BFS):</strong> Unweighted FIFO frontier. Guarantees minimal hops/steps, but traverses expensive high-traffic corridors blindly, resulting in poor cost performance.</li>
+              <li><strong>Traffic-Aware A* & Bidirectional A*:</strong> Balance cumulative cost <code>g(n)</code> with admissible heuristic <code>h(n)</code>. Bidirectional A* meets in the middle using a consistent symmetric potential, expanding even fewer nodes while guaranteeing optimal cost/ETA.</li>
+              <li><strong>Weighted A* (w=1.5):</strong> Amplifies <code>h(n)</code> to rush toward the destination faster with fewer expanded nodes, accepting at most a 1.5x cost bound.</li>
+              <li><strong>Dijkstra & Bidirectional Dijkstra:</strong> Expand lowest cumulative cost frontiers radially. Guaranteed optimal without heuristic guidance; Bidirectional Dijkstra roughly halves search effort.</li>
+              <li><strong>Greedy Best-First & Beam Search:</strong> Follow heuristic direction aggressively; Greedy ignores accumulated traffic jams, while Beam Search prunes each depth layer to top-<i>k</i> nodes (memory-bounded, incomplete).</li>
+              <li><strong>BFS & DFS:</strong> Uninformed unweighted traversals. BFS minimizes hop/intersection count ignoring traffic; DFS explores deeply on a LIFO stack without optimality guarantees.</li>
             </ul>
           </div>
         </div>
@@ -546,7 +1349,7 @@
       <div class="modal-header">
         <div class="modal-title-wrap">
           <h2>AI Pathfinding Guide & Capstone Theory</h2>
-          <p class="modal-subtitle">Mathematical Foundations, Heuristics, and Simulation Mechanics</p>
+          <p class="modal-subtitle">Real-World Street Graph + 2D Grid Formulations (9 Algorithms)</p>
         </div>
         <button type="button" class="modal-close-btn" id="btnCloseHelpModal">&times;</button>
       </div>
@@ -554,13 +1357,13 @@
       <div class="modal-body educational-body">
         
         <div class="edu-card">
-          <h3>1. Search Engine Formulations</h3>
+          <h3>1. Search Engine Formulations (9 Custom Python Algorithms)</h3>
           <table class="edu-table">
             <thead>
               <tr>
                 <th>Algorithm</th>
                 <th>Evaluation Function</th>
-                <th>Queue Strategy</th>
+                <th>Strategy</th>
                 <th>Optimality Guarantee</th>
               </tr>
             </thead>
@@ -569,71 +1372,89 @@
                 <td><strong>Traffic-Aware A*</strong></td>
                 <td><code>f(n) = g(n) + h(n)</code></td>
                 <td>Min-Priority Queue on <code>f(n)</code></td>
-                <td>Optimal for non-negative weights if $h(n)$ is admissible.</td>
+                <td>Optimal for non-negative weights when <code>h(n)</code> is admissible.</td>
+              </tr>
+              <tr>
+                <td><strong>Bidirectional A*</strong></td>
+                <td><code>p<sub>f</sub>(n) = (h<sub>f</sub> - h<sub>b</sub>)/2</code></td>
+                <td>Dual forward/backward queues</td>
+                <td>Optimal; meets in the middle using consistent symmetric potential.</td>
+              </tr>
+              <tr>
+                <td><strong>Weighted A* (w=1.5)</strong></td>
+                <td><code>f(n) = g(n) + 1.5·h(n)</code></td>
+                <td>Inflated heuristic queue</td>
+                <td>Bounded sub-optimal (at most 1.5× optimal cost); expands fewer nodes.</td>
               </tr>
               <tr>
                 <td><strong>Dijkstra / UCS</strong></td>
                 <td><code>f(n) = g(n)</code></td>
                 <td>Min-Priority Queue on <code>g(n)</code></td>
-                <td>Optimal for non-negative weights; explores lowest cost first.</td>
+                <td>Optimal for all non-negative weights; uninformed radial wave.</td>
+              </tr>
+              <tr>
+                <td><strong>Bidirectional Dijkstra</strong></td>
+                <td><code>g<sub>f</sub>(n), g<sub>b</sub>(n)</code></td>
+                <td>Dual UCS until <code>top<sub>f</sub>+top<sub>b</sub> ≥ μ</code></td>
+                <td>Optimal; significantly reduces search area vs single-source Dijkstra.</td>
               </tr>
               <tr>
                 <td><strong>Greedy Best-First</strong></td>
                 <td><code>f(n) = h(n)</code></td>
                 <td>Min-Priority Queue on <code>h(n)</code></td>
-                <td>Not guaranteed optimal; vulnerable to local minima & traffic traps.</td>
+                <td>Not optimal; vulnerable to heavy congestion corridors & dead-ends.</td>
+              </tr>
+              <tr>
+                <td><strong>Beam Search</strong></td>
+                <td><code>f(n) = g(n) + h(n)</code></td>
+                <td>Top-<i>k</i> pruning per layer</td>
+                <td>Not optimal / incomplete; strict memory-bounded frontier.</td>
               </tr>
               <tr>
                 <td><strong>Breadth-First Search</strong></td>
-                <td>Hop Depth <code>d(n)</code></td>
+                <td>Depth <code>d(n)</code></td>
                 <td>FIFO Queue</td>
-                <td>Optimal in transition count (hops), but ignores terrain costs.</td>
+                <td>Optimal in hops/intersections only; ignores weights and distances.</td>
+              </tr>
+              <tr>
+                <td><strong>Depth-First Search</strong></td>
+                <td>LIFO Stack</td>
+                <td>Deepest unexplored edge</td>
+                <td>Not optimal; produces arbitrary winding routes for contrast.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div class="edu-card">
-          <h3>2. Admissible Heuristics & Movement Topologies</h3>
+          <h3>2. Admissible Heuristics (Real Street Map & 2D Grid)</h3>
           <p>
-            An admissible heuristic never overestimates the actual cost to reach the goal ($h(n) \le h^*(n)$).
+            An admissible heuristic never overestimates true remaining travel cost (<code>h(n) ≤ h*(n)</code>).
           </p>
           <div class="formula-block">
-            <strong>4-Direction Movement (Manhattan Distance):</strong><br>
-            <code>h(n) = |r₁ - r₂| + |c₁ - c₂|</code>
+            <strong>Real City Map (Geodesic Haversine Travel Time):</strong><br>
+            <code>h(u, v) = haversine_meters(u, v) / v<sub>max</sub></code><br>
+            <em>Using global max speed <code>v<sub>max</sub></code> guarantees admissibility & consistency on directed street graphs.</em>
           </div>
           <div class="formula-block">
-            <strong>8-Direction Movement (Octile Distance):</strong><br>
-            <code>h(n) = max(Δr, Δc) + (√2 - 1) × min(Δr, Δc)</code><br>
-            <em>Where cardinal step cost = 1.0 × cell_cost and diagonal step cost = √2 × cell_cost.</em>
+            <strong>25×25 Grid — 4-Direction (Manhattan) & 8-Direction (Octile):</strong><br>
+            <code>h<sub>4</sub>(n) = |r₁ - r₂| + |c₁ - c₂|</code> &nbsp;|&nbsp;
+            <code>h<sub>8</sub>(n) = max(Δr, Δc) + (√2 - 1) × min(Δr, Δc)</code>
           </div>
         </div>
 
         <div class="edu-card">
-          <h3>3. Diagonal Corner-Cutting Prevention Rule</h3>
+          <h3>3. Minimal-Input Smart Dispatch & Dynamic Re-routing</h3>
           <p>
-            When 8-direction movement is enabled, diagonal transitions between $(r, c)$ and $(r+\Delta r, c+\Delta c)$ must verify that neither adjacent orthogonal cell $(r+\Delta r, c)$ nor $(r, c+\Delta c)$ contains an impassable obstacle (cost $-1$). Squeezing between touching corner obstacles is strictly prohibited.
+            In <strong>Real City Map</strong> mode, only a single tap on the emergency location is required:
+            the engine automatically snaps to the nearest EMS dispatch hub, evaluates live-traffic ETAs to all nearby hospitals to choose the fastest reachable hospital, and dynamically reroutes whenever a street closure blocks the active trajectory.
           </p>
         </div>
 
         <div class="edu-card">
-          <h3>4. Dynamic In-Flight Obstacle Replanning</h3>
+          <h3>4. Academic Simulation Notes</h3>
           <p>
-            When a dynamic obstacle (roadblock or forklift) is introduced while the agent is in transit:
-          </p>
-          <ol>
-            <li>The system checks if the remaining planned trajectory intersects the new obstacle.</li>
-            <li>If intersected, movement halts and a replanning call is issued from the agent's current cell $(r_{curr}, c_{curr})$.</li>
-            <li>If the intermediate waypoint has not yet been visited, the search chains $(r_{curr}, c_{curr}) \to \text{Waypoint} \to \text{Goal}$.</li>
-            <li>If the waypoint was already visited, the search routes $(r_{curr}, c_{curr}) \to \text{Goal}$.</li>
-            <li>If all routes are blocked, an alert is raised and the agent remains safely stationed.</li>
-          </ol>
-        </div>
-
-        <div class="edu-card">
-          <h3>5. Simulation Assumptions & Disclaimers</h3>
-          <p>
-            This project is designed as an interactive educational simulator for an AI mini-capstone course. Traffic signal green corridors and estimated delay savings (15 seconds per signal) are simulated baseline models to visualize intelligent transportation concepts.
+            Real road geometries, one-way constraints, speed limits, and hospital locations come from OpenStreetMap (ODbL). Traffic rush-hour congestion multipliers and simulated road closures are modeled on top of real streets for deterministic AI benchmarking.
           </p>
         </div>
 
@@ -648,6 +1469,9 @@
   <!-- Notification Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/road_map.js"></script>
+  <script src="/static/dispatch_108.js"></script>
   <script src="/static/script.js"></script>
 </body>
 </html>

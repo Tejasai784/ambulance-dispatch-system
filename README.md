@@ -1,7 +1,20 @@
-# Dynamic Emergency Ambulance & Medical Warehouse Robot Path Planner
+# 108 Multi-Role Ambulance Dispatch & AI Dynamic Path Planner
 
-> **AI Mini-Capstone Project**  
-> An educational web application demonstrating informed and uninformed artificial intelligence search on an interactive 25×25 weighted 2D lattice. Built with **Python FastAPI** and **HTML5 Canvas** without any external pathfinding libraries.
+> **Complete Real-Time Emergency Software System + AI Pathfinding Capstone**  
+> Built on **Python FastAPI**, **WebSockets (`/ws/live`)**, **SQLite (`data/dispatch_system.db`)**, **OpenStreetMap + Leaflet**, and **HTML5 Canvas**. Combines a full **6-role 108 Ambulance Dispatch, Family Tracking, Pre-Arrival Hospital ER & Traffic Police Green-Corridor platform** with the **9 custom AI search algorithm Real City Map Lab** and **25×25 Weighted 2D Grid Simulator**.
+
+---
+
+## 🚨 Multi-Role 108 System Capabilities
+
+The default **🚨 108 Live System** workspace implements an end-to-end 108 emergency dispatch workflow across 6 synchronized roles (supporting shareable multi-tab URLs with real-time WebSocket updates):
+
+1. **🚨 Caller 108 Request (`?role=caller`)**: Captures emergency location via browser GPS, map click, or street/landmark geocoding along with patient triage info (name, age, gender, emergency type, severity, consciousness, breathing, blood group, symptoms). Atomically assigns the **nearest `FREE` ambulance** in the fleet by live road ETA so concurrent requests never double-book.
+2. **👨‍👩‍👧 Family Live Tracker (`?role=family&incident=TRK-...`)**: Shareable tracking URL showing live ambulance GPS marker moving along street geometry, countdown ETA, driver contact info, hospital readiness, and Traffic Police green-corridor status.
+3. **🏥 Hospital ER Pre-Arrival Console (`?role=hospital`)**: Receives the patient's clinical triage packet and live-streaming EMT vitals (`BP`, `Pulse`, `SpO₂`) *before arrival*, with instant **Confirm ER Bed**, **ICU Ready**, and **Divert to Next Fastest Hospital** controls.
+4. **🚑 Ambulance Driver / EMT (`?role=driver`)**: Streams live GPS telemetry (`Auto-Drive` simulator or single-step GPS), advances mission milestones (`En Route` → `At Scene` → `Patient Picked Up` → `Arrived Hospital` → `Complete & Mark FREE`), reports roadblocks, and pushes updated patient vitals to the ER.
+5. **🚓 Traffic Police Green-Corridor Console (`?role=police`)**: Receives corridor clearance alerts listing congested intersections along the ambulance's active route; clearing the green corridor applies a green-wave speed boost and recalculates live ETAs across all connected clients.
+6. **🎛️ Fleet Control Center (`?role=fleet`)**: Manages all 5 city ambulances (`FREE` vs busy states), monitors all active/completed requests, launches side-by-side multi-role browser tabs, and resets demo fleet states cleanly.
 
 ---
 
@@ -17,9 +30,9 @@ pip install -r requirements.txt
 ```
 
 ### 2. Run the Automated Test Suite
-Verify that all 17 unit and API integration tests pass:
+Verify that all 34 unit, WebSocket, and API integration tests pass:
 ```bash
-python -m pytest tests
+python -m pytest tests -v
 ```
 
 ### 3. Start the Web Server
@@ -28,66 +41,72 @@ Launch the application with Uvicorn:
 python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 ```
 Once started, open your web browser and navigate to:
-👉 **[http://127.0.0.1:8000](http://127.0.0.1:8000)**
+👉 **[http://127.0.0.1:8000](http://127.0.0.1:8000)**  
+*(Quick links: `/?role=family`, `/?role=hospital`, `/?role=police`, `/?role=driver`, `/?view=road` for AI Road Lab, `/?view=grid` for 25×25 Grid)*
 
 ---
 
 ## 📋 Architectural Overview
 
-The project is structured into modular Python backend services and a vanilla JavaScript / HTML5 Canvas frontend served directly from the single FastAPI instance:
+The project is structured into modular Python backend services and a vanilla JavaScript / Leaflet / HTML5 Canvas frontend served from a single FastAPI + WebSocket server:
 
 ```
 .
-├── app.py              # FastAPI endpoints, static hosting, request validation, CORS
-├── models.py           # Pydantic schemas (Point, SolveRequest, ReplanRequest, CompareRequest, etc.)
-├── search_engine.py    # A*, Dijkstra, Greedy Best-First, and BFS algorithms from scratch
-├── presets.py          # 4 scenario presets (Urban, Warehouse, Maze, Seeded Random)
+├── app.py              # FastAPI REST endpoints + /ws/live WebSocket hub + static hosting
+├── database.py         # SQLite persistence & IMMEDIATE atomic ambulance claim locking
+├── dispatch_service.py # Multi-role 108 dispatch orchestration, vitals, hospital divert, police corridor
+├── models.py           # Pydantic schemas for 108 dispatch, Real City Map, and 2D grid APIs
+├── search_engine.py    # 9 custom AI algorithms on 25x25 weighted grids
+├── road_data.py        # OpenStreetMap / Nominatim loader & strongly-connected road graph builder
+├── road_engine.py      # 9 custom AI algorithms + smart hospital ranking on real OSM street graphs
+├── presets.py          # 4 grid presets (Urban, Warehouse, Maze, Seeded Random)
+├── data/cities/        # Cached real-world OSM city networks (Bengaluru, NYC, London)
 ├── requirements.txt    # Production dependencies
 ├── README.md           # Project documentation and mathematical formulations
 ├── static/
-│   ├── index.html      # Responsive dashboard UI, HUD overlays, modals, and palettes
-│   ├── styles.css      # Dark-mode command-center CSS (Ambulance & Warehouse themes)
-│   └── script.js       # Interactive canvas engine, animation loop, replanning, charts
+│   ├── index.html      # 3-Workspace UI (108 Multi-Role + Real City Map + 25x25 Grid)
+│   ├── styles.css      # Dark-mode command-center CSS
+│   ├── dispatch_108.js # 6-role 108 client engine, live /ws/live sync, GPS auto-drive
+│   ├── road_map.js     # Leaflet AI Road Lab, 1-tap dispatch, dynamic road closures
+│   ├── script.js       # 25x25 Canvas engine, multi-algorithm charts, workspace switcher
+│   └── vendor/leaflet/ # Bundled Leaflet CSS & JS for reliable offline/local rendering
 └── tests/
     ├── __init__.py
-    ├── test_search.py  # Unit tests for heuristics, corner-cutting, weights, waypoints
-    └── test_api.py     # End-to-end FastAPI endpoint integration tests
+    ├── test_108_multirole.py       # Atomic dispatch, telemetry, vitals, ER divert, police, WebSockets
+    ├── test_search.py              # Grid heuristics, corner-cutting, weights, waypoints
+    ├── test_api.py                 # Grid FastAPI integration tests
+    ├── test_e2e_verification.py    # End-to-end static/preset/solve verification
+    └── test_road_and_algorithms.py # All 9 algorithms + bidirectional optimality + OSM road APIs
 ```
 
 ---
 
-## 🧠 Search Engine & Mathematical Formulations
+## 🗺️ Option B: Real-World City Road Map & Minimal-Input Smart Dispatch
 
-All algorithms operate directly on a 25×25 weighted grid where cells represent traversal friction:
-- `-1.0`: Impassable wall / building / structural pillar
-- `1.0`: Base clear road / open aisle / traffic signal
-- `3.0`: Moderate traffic / narrow slow zone
-- `5.0`: Busy worker corridor (Warehouse mode)
-- `7.0`: Heavy traffic congestion bottleneck (Ambulance mode)
+The default workspace renders genuine OpenStreetMap road networks (with cached districts for **Bengaluru Indiranagar**, **New York Midtown East**, and **London Westminster**, plus a live **OpenStreetMap / Nominatim** area fetcher):
 
-### 1. Traffic-Aware A* (Informed Search)
-- **Evaluation Function:**  
-  $$f(n) = g(n) + h(n)$$  
-  where $g(n)$ is the exact cumulative cost to reach node $n$ (sum of cell entry costs), and $h(n)$ is the admissible heuristic distance to the target.
-- **Optimality:** Guaranteed optimal traversal cost when $h(n)$ is admissible ($h(n) \le h^*(n)$) and consistent.
-- **Movement Costs:** Orthogonal step cost $= 1.0 \times \text{cell\_cost}$; Diagonal step cost $= \sqrt{2} \times \text{cell\_cost}$.
+- **1-Tap Minimal-Input Flow:** Click anywhere on the street map to drop the Emergency Pin 📍.
+  - **Origin (`🚑`):** Automatically snaps to the nearest EMS dispatch station (or uses browser GPS / custom override).
+  - **Destination (`🏥`):** Evaluates traffic-aware ETAs to all nearby hospitals and automatically selects the fastest reachable hospital—showing ranked candidates so you can see how traffic affects hospital choice.
+- **Traffic-Aware Routing & Dynamic Road Closures:** Streets display traffic congestion (`Smooth`, `Moderate`, `Heavy Jam`). Clicking any street (or pressing **"🚧 Drop Roadblock Ahead on Route"**) closes that road and calls `POST /api/road/replan` from the ambulance's live coordinate.
 
-### 2. Dijkstra / Uniform Cost Search (Uninformed Search)
-- **Evaluation Function:**  
-  $$f(n) = g(n)$$  
-  (Equivalent to A* with $h(n) = 0$).
-- **Queue Strategy:** Min-priority queue ordered strictly by cumulative path cost.
-- **Optimality:** Guaranteed optimal traversal cost for non-negative weights; expands nodes in concentric cost contours.
+---
 
-### 3. Greedy Best-First Search (Informed Search)
-- **Evaluation Function:**  
-  $$f(n) = h(n)$$
-- **Queue Strategy:** Min-priority queue ordered solely by estimated distance to goal.
-- **Optimality:** **Not guaranteed optimal**. Rushes directly toward target; frequently falls into dead-end cul-de-sacs or traverses high-cost heavy traffic zones.
+## 🧠 Search Engine & Mathematical Formulations (9 Algorithms)
 
-### 4. Breadth-First Search (BFS) (Uninformed Search)
-- **Queue Strategy:** First-In, First-Out (FIFO) queue via `collections.deque`.
-- **Optimality:** Optimal in **step count (hops)** only. Explores level-by-level but ignores weighted terrain, resulting in significantly higher travel costs on weighted grids.
+Both the 25×25 grid engine (`search_engine.py`) and the real-road graph engine (`road_engine.py`) implement **9 AI search algorithms from scratch**:
+
+1. **Traffic-Aware A\*** (`astar`): $f(n) = g(n) + h(n)$ with admissible/consistent heuristic (Manhattan/Octile on grid; Geodesic Haversine travel-time on street graph). Guaranteed optimal.
+2. **Bidirectional A\*** (`bidirectional_astar`): Simultaneous forward and backward A\* waves using consistent symmetric potential $p_f(v) = \frac{h_f(v) - h_b(v)}{2}$. Guaranteed optimal with significantly fewer explored nodes.
+3. **Weighted A\*** (`weighted_astar`, $w=1.5$): $f(n) = g(n) + 1.5 \cdot h(n)$. Bounded sub-optimal ($\le 1.5 \times C^*$) for faster directed search.
+4. **Dijkstra / UCS** (`dijkstra`): $f(n) = g(n)$. Uninformed optimal baseline.
+5. **Bidirectional Dijkstra** (`bidirectional_dijkstra`): Simultaneous forward/backward UCS stopping cleanly at $\text{top}_f + \text{top}_b \ge \mu$. Guaranteed optimal.
+6. **Greedy Best-First Search** (`greedy`): $f(n) = h(n)$. Fast heuristic-only search; not optimal in congested zones.
+7. **Beam Search** (`beam`): Memory-bounded heuristic search pruning each layer to top-$k$ candidates ($k=20$ on grid, $k=35$ on road graph). Not optimal / incomplete.
+8. **Breadth-First Search** (`bfs`): FIFO queue minimizing hops/intersections; ignores terrain weights and road speeds.
+9. **Depth-First Search** (`dfs`): LIFO stack exploring deeply first; uninformed non-optimal baseline.
+
+All algorithms operate on weighted grids (`-1.0` wall, `1.0` clear, `3.0` moderate, `5.0` busy corridor, `7.0` heavy jam) or directed road graphs (meters / traffic-adjusted travel seconds).
 
 ---
 

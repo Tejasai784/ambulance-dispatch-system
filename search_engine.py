@@ -1,10 +1,15 @@
 """
 High-Performance Search Engine for Dynamic Emergency Ambulance & Medical Warehouse Robot Path Planner.
-Implements:
+Implements 9 AI search algorithms from scratch:
 1. Traffic-Aware A* (f(n) = g(n) + h(n))
-2. Dijkstra / Uniform Cost Search (f(n) = g(n))
-3. Greedy Best-First Search (f(n) = h(n))
-4. Breadth-First Search (FIFO queue)
+2. Bidirectional A* (consistent symmetric potential, simultaneous forward/backward search)
+3. Weighted A* (f(n) = g(n) + 1.5 * h(n), bounded sub-optimal)
+4. Dijkstra / Uniform Cost Search (f(n) = g(n))
+5. Bidirectional Dijkstra (simultaneous forward/backward UCS)
+6. Greedy Best-First Search (f(n) = h(n))
+7. Beam Search (memory-bounded top-k heuristic search, k=20)
+8. Breadth-First Search (FIFO queue)
+9. Depth-First Search (LIFO stack)
 
 Supports 4-direction and 8-direction movement with diagonal corner-cutting prevention,
 weighted cell costs, waypoints, high-resolution performance timers, and optimality metrics.
@@ -71,6 +76,41 @@ def get_neighbors(
     return neighbors
 
 
+def get_reverse_neighbors(
+    r: int,
+    c: int,
+    grid: List[List[float]],
+    movement: str = "4-dir"
+) -> List[Tuple[int, int, float]]:
+    """
+    Returns predecessor cells (pr, pc, forward_step_cost) from which (r, c) can be reached
+    in a single valid forward transition. Essential because entering (r, c) costs grid[r][c],
+    making directed grid edge costs asymmetric when cell weights differ.
+    """
+    rows = len(grid)
+    cols = len(grid[0])
+    target_cost = float(grid[r][c])
+    if target_cost == -1:
+        return []
+
+    predecessors: List[Tuple[int, int, float]] = []
+    for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+        pr, pc = r + dr, c + dc
+        if 0 <= pr < rows and 0 <= pc < cols and grid[pr][pc] != -1:
+            predecessors.append((pr, pc, target_cost))
+
+    if movement == "8-dir":
+        diag_cost = SQRT_2 * target_cost
+        for dr, dc in [(-1, -1), (-1, 1), (1, -1), (1, 1)]:
+            pr, pc = r + dr, c + dc
+            if 0 <= pr < rows and 0 <= pc < cols and grid[pr][pc] != -1:
+                if grid[pr][c] == -1 or grid[r][pc] == -1:
+                    continue
+                predecessors.append((pr, pc, diag_cost))
+
+    return predecessors
+
+
 def heuristic(r1: int, c1: int, r2: int, c2: int, movement: str = "4-dir") -> float:
     """
     Calculates admissible heuristic distance.
@@ -114,6 +154,199 @@ def calculate_path_cost(path: List[Tuple[int, int]], grid: List[List[float]], mo
         else:
             total += cell_cost
     return round(total, 4)
+
+
+def _best_first_weighted_search(
+    grid: List[List[float]],
+    start: Tuple[int, int],
+    goal: Tuple[int, int],
+    movement: str,
+    heuristic_weight: float
+) -> Tuple[bool, List[Tuple[int, int]], Dict[Tuple[int, int], Tuple[int, int]]]:
+    """
+    Shared optimal/sub-optimal priority-queue solver for Dijkstra (w=0.0),
+    Traffic-Aware A* (w=1.0), and Weighted A* (w=1.5).
+    """
+    explored_nodes: List[Tuple[int, int]] = []
+    came_from: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    tie_counter = 0
+    h_start = heuristic(start[0], start[1], goal[0], goal[1], movement) * heuristic_weight
+    open_set: List[Tuple[float, int, int, int]] = [(h_start, tie_counter, start[0], start[1])]
+    g_scores: Dict[Tuple[int, int], float] = {start: 0.0}
+    closed_set: Set[Tuple[int, int]] = set()
+
+    while open_set:
+        _, _, r, c = heapq.heappop(open_set)
+        curr = (r, c)
+        if curr in closed_set:
+            continue
+
+        closed_set.add(curr)
+        explored_nodes.append(curr)
+
+        if curr == goal:
+            return True, explored_nodes, came_from
+
+        for nr, nc, step_cost in get_neighbors(r, c, grid, movement):
+            nbr = (nr, nc)
+            if nbr in closed_set:
+                continue
+
+            tentative_g = g_scores[curr] + step_cost
+            if tentative_g < g_scores.get(nbr, float("inf")):
+                g_scores[nbr] = tentative_g
+                came_from[nbr] = curr
+                tie_counter += 1
+                h = heuristic(nr, nc, goal[0], goal[1], movement) * heuristic_weight
+                heapq.heappush(open_set, (tentative_g + h, tie_counter, nr, nc))
+
+    return False, explored_nodes, came_from
+
+
+def _bidirectional_grid_search(
+    grid: List[List[float]],
+    start: Tuple[int, int],
+    goal: Tuple[int, int],
+    movement: str,
+    use_heuristic: bool
+) -> Tuple[bool, List[Tuple[int, int]], List[Tuple[int, int]]]:
+    """
+    Bidirectional Dijkstra / Bidirectional A* using consistent symmetric potentials
+    p_f(v) = (h(v, goal) - h(start, v)) / 2 and p_b(v) = -p_f(v).
+    Returns (found, explored_nodes, full_path).
+    """
+    def pot_f(node: Tuple[int, int]) -> float:
+        if not use_heuristic:
+            return 0.0
+        return 0.5 * (
+            heuristic(node[0], node[1], goal[0], goal[1], movement)
+            - heuristic(start[0], start[1], node[0], node[1], movement)
+        )
+
+    def clean_top(heap: List[Tuple[float, int, int, int]], closed: Set[Tuple[int, int]]) -> None:
+        while heap and (heap[0][2], heap[0][3]) in closed:
+            heapq.heappop(heap)
+
+    explored_nodes: List[Tuple[int, int]] = []
+    g_f: Dict[Tuple[int, int], float] = {start: 0.0}
+    g_b: Dict[Tuple[int, int], float] = {goal: 0.0}
+    came_from_f: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    came_from_b: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    closed_f: Set[Tuple[int, int]] = set()
+    closed_b: Set[Tuple[int, int]] = set()
+
+    tie_f = 0
+    tie_b = 0
+    open_f: List[Tuple[float, int, int, int]] = [(pot_f(start), tie_f, start[0], start[1])]
+    open_b: List[Tuple[float, int, int, int]] = [(-pot_f(goal), tie_b, goal[0], goal[1])]
+
+    mu = float("inf")
+    meet_node: Optional[Tuple[int, int]] = None
+
+    while open_f and open_b:
+        clean_top(open_f, closed_f)
+        clean_top(open_b, closed_b)
+        if not open_f or not open_b:
+            break
+
+        if open_f[0][0] + open_b[0][0] >= mu - 1e-9:
+            break
+
+        if len(open_f) <= len(open_b):
+            _, _, r, c = heapq.heappop(open_f)
+            curr = (r, c)
+            closed_f.add(curr)
+            explored_nodes.append(curr)
+
+            if curr in g_b and g_f[curr] + g_b[curr] < mu:
+                mu = g_f[curr] + g_b[curr]
+                meet_node = curr
+
+            for nr, nc, step_cost in get_neighbors(r, c, grid, movement):
+                nbr = (nr, nc)
+                if nbr in closed_f:
+                    continue
+                tentative_g = g_f[curr] + step_cost
+                if tentative_g < g_f.get(nbr, float("inf")):
+                    g_f[nbr] = tentative_g
+                    came_from_f[nbr] = curr
+                    tie_f += 1
+                    heapq.heappush(open_f, (tentative_g + pot_f(nbr), tie_f, nr, nc))
+                    if nbr in g_b and tentative_g + g_b[nbr] < mu:
+                        mu = tentative_g + g_b[nbr]
+                        meet_node = nbr
+        else:
+            _, _, r, c = heapq.heappop(open_b)
+            curr = (r, c)
+            closed_b.add(curr)
+            explored_nodes.append(curr)
+
+            if curr in g_f and g_f[curr] + g_b[curr] < mu:
+                mu = g_f[curr] + g_b[curr]
+                meet_node = curr
+
+            for pr, pc, step_cost in get_reverse_neighbors(r, c, grid, movement):
+                pred = (pr, pc)
+                if pred in closed_b:
+                    continue
+                tentative_g = g_b[curr] + step_cost
+                if tentative_g < g_b.get(pred, float("inf")):
+                    g_b[pred] = tentative_g
+                    came_from_b[pred] = curr
+                    tie_b += 1
+                    heapq.heappush(open_b, (tentative_g - pot_f(pred), tie_b, pr, pc))
+                    if pred in g_f and g_f[pred] + tentative_g < mu:
+                        mu = g_f[pred] + tentative_g
+                        meet_node = pred
+
+    if meet_node is None:
+        return False, explored_nodes, []
+
+    fwd = reconstruct_path(came_from_f, meet_node)
+    bwd: List[Tuple[int, int]] = []
+    cur = meet_node
+    while cur in came_from_b:
+        cur = came_from_b[cur]
+        bwd.append(cur)
+
+    return True, explored_nodes, fwd + bwd
+
+
+def _beam_grid_search(
+    grid: List[List[float]],
+    start: Tuple[int, int],
+    goal: Tuple[int, int],
+    movement: str,
+    beam_width: int = 20
+) -> Tuple[bool, List[Tuple[int, int]], Dict[Tuple[int, int], Tuple[int, int]]]:
+    """Memory-bounded Beam Search retaining only top-k lowest f(n) frontier nodes per depth."""
+    explored_nodes: List[Tuple[int, int]] = []
+    came_from: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    g_scores: Dict[Tuple[int, int], float] = {start: 0.0}
+    visited: Set[Tuple[int, int]] = {start}
+    beam: List[Tuple[int, int]] = [start]
+
+    while beam:
+        next_candidates: List[Tuple[float, Tuple[int, int]]] = []
+        for curr in beam:
+            explored_nodes.append(curr)
+            if curr == goal:
+                return True, explored_nodes, came_from
+
+            for nr, nc, step_cost in get_neighbors(curr[0], curr[1], grid, movement):
+                nbr = (nr, nc)
+                tentative_g = g_scores[curr] + step_cost
+                if nbr not in visited:
+                    visited.add(nbr)
+                    g_scores[nbr] = tentative_g
+                    came_from[nbr] = curr
+                    f_val = tentative_g + heuristic(nr, nc, goal[0], goal[1], movement)
+                    next_candidates.append((f_val, nbr))
+
+        next_candidates.sort(key=lambda item: item[0])
+        beam = [node for _, node in next_candidates[:beam_width]]
+
+    return False, explored_nodes, came_from
 
 
 def search_segment(
@@ -172,78 +405,29 @@ def search_segment(
     algo = algorithm.lower()
     explored_nodes: List[Tuple[int, int]] = []
     came_from: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    direct_path: Optional[List[Tuple[int, int]]] = None
     found = False
 
-    # 1. Traffic-Aware A*
     if algo == "astar":
         optimality = "Guaranteed Optimal (Weighted Cost) — Admissible and consistent heuristic guides search with minimal cost guarantee."
-        # Priority queue stores (f_score, tie_breaker, r, c)
-        tie_counter = 0
-        h_start = heuristic(start[0], start[1], goal[0], goal[1], movement)
-        open_set: List[Tuple[float, int, int, int]] = [(h_start, tie_counter, start[0], start[1])]
-        g_scores: Dict[Tuple[int, int], float] = {start: 0.0}
-        closed_set: Set[Tuple[int, int]] = set()
+        found, explored_nodes, came_from = _best_first_weighted_search(grid, start, goal, movement, 1.0)
 
-        while open_set:
-            f, _, r, c = heapq.heappop(open_set)
-            curr = (r, c)
-            if curr in closed_set:
-                continue
+    elif algo == "weighted_astar":
+        optimality = "Bounded Sub-Optimal (w = 1.5) — Trades up to 1.5x cost bound for faster directed expansion."
+        found, explored_nodes, came_from = _best_first_weighted_search(grid, start, goal, movement, 1.5)
 
-            closed_set.add(curr)
-            explored_nodes.append(curr)
-
-            if curr == goal:
-                found = True
-                break
-
-            for nr, nc, step_cost in get_neighbors(r, c, grid, movement):
-                nbr = (nr, nc)
-                if nbr in closed_set:
-                    continue
-
-                tentative_g = g_scores[curr] + step_cost
-                if tentative_g < g_scores.get(nbr, float("inf")):
-                    g_scores[nbr] = tentative_g
-                    came_from[nbr] = curr
-                    tie_counter += 1
-                    h = heuristic(nr, nc, goal[0], goal[1], movement)
-                    heapq.heappush(open_set, (tentative_g + h, tie_counter, nr, nc))
-
-    # 2. Dijkstra / Uniform Cost Search
     elif algo == "dijkstra":
         optimality = "Guaranteed Optimal (Weighted Cost) — Expands lowest cumulative cost frontier; optimal for all non-negative weights."
-        tie_counter = 0
-        open_set = [(0.0, tie_counter, start[0], start[1])]
-        g_scores = {start: 0.0}
-        closed_set = set()
+        found, explored_nodes, came_from = _best_first_weighted_search(grid, start, goal, movement, 0.0)
 
-        while open_set:
-            g, _, r, c = heapq.heappop(open_set)
-            curr = (r, c)
-            if curr in closed_set:
-                continue
+    elif algo == "bidirectional_astar":
+        optimality = "Guaranteed Optimal (Weighted Cost) — Dual forward/backward A* waves meet in the middle using consistent potential."
+        found, explored_nodes, direct_path = _bidirectional_grid_search(grid, start, goal, movement, use_heuristic=True)
 
-            closed_set.add(curr)
-            explored_nodes.append(curr)
+    elif algo == "bidirectional_dijkstra":
+        optimality = "Guaranteed Optimal (Weighted Cost) — Simultaneous forward/backward Uniform Cost frontiers meet cleanly."
+        found, explored_nodes, direct_path = _bidirectional_grid_search(grid, start, goal, movement, use_heuristic=False)
 
-            if curr == goal:
-                found = True
-                break
-
-            for nr, nc, step_cost in get_neighbors(r, c, grid, movement):
-                nbr = (nr, nc)
-                if nbr in closed_set:
-                    continue
-
-                tentative_g = g_scores[curr] + step_cost
-                if tentative_g < g_scores.get(nbr, float("inf")):
-                    g_scores[nbr] = tentative_g
-                    came_from[nbr] = curr
-                    tie_counter += 1
-                    heapq.heappush(open_set, (tentative_g, tie_counter, nr, nc))
-
-    # 3. Greedy Best-First Search
     elif algo == "greedy":
         optimality = "Not Guaranteed Optimal — Prioritizes nodes closest to goal by heuristic distance; susceptible to costly traffic traps."
         tie_counter = 0
@@ -252,7 +436,7 @@ def search_segment(
         visited: Set[Tuple[int, int]] = {start}
 
         while open_set:
-            h, _, r, c = heapq.heappop(open_set)
+            _, _, r, c = heapq.heappop(open_set)
             curr = (r, c)
             explored_nodes.append(curr)
 
@@ -269,7 +453,10 @@ def search_segment(
                     h_nbr = heuristic(nr, nc, goal[0], goal[1], movement)
                     heapq.heappush(open_set, (h_nbr, tie_counter, nr, nc))
 
-    # 4. Breadth-First Search (BFS)
+    elif algo == "beam":
+        optimality = "Not Guaranteed Optimal / Incomplete — Memory-bounded heuristic search pruning each layer to top k=20 nodes."
+        found, explored_nodes, came_from = _beam_grid_search(grid, start, goal, movement, beam_width=20)
+
     elif algo == "bfs":
         optimality = "Optimal in Step Count Only — Minimizes number of hops/grid cells traversed, but completely ignores terrain weights."
         queue: deque[Tuple[int, int]] = deque([start])
@@ -291,6 +478,26 @@ def search_segment(
                     came_from[nbr] = curr
                     queue.append(nbr)
 
+    elif algo == "dfs":
+        optimality = "Not Guaranteed Optimal — Uninformed LIFO deep exploration; wanders without cost or distance awareness."
+        stack: List[Tuple[int, int]] = [start]
+        visited = {start}
+
+        while stack:
+            curr = stack.pop()
+            explored_nodes.append(curr)
+
+            if curr == goal:
+                found = True
+                break
+
+            for nr, nc, _ in reversed(get_neighbors(curr[0], curr[1], grid, movement)):
+                nbr = (nr, nc)
+                if nbr not in visited:
+                    visited.add(nbr)
+                    came_from[nbr] = curr
+                    stack.append(nbr)
+
     else:
         return {
             "success": False,
@@ -310,7 +517,7 @@ def search_segment(
     if not found:
         return {
             "success": False,
-            "message": "No path available. The target is completely enclosed by obstacles.",
+            "message": "No path available. The target is unreachable under current obstacles/beam constraints.",
             "path": [],
             "explored_nodes": explored_nodes,
             "cost": 0.0,
@@ -320,7 +527,7 @@ def search_segment(
             "optimality_guarantee": optimality
         }
 
-    path = reconstruct_path(came_from, goal)
+    path = direct_path if direct_path is not None else reconstruct_path(came_from, goal)
     cost = calculate_path_cost(path, grid, movement)
 
     return {
@@ -516,9 +723,14 @@ def compare_algorithms(
     """
     algos = [
         ("astar", "Traffic-Aware A*"),
+        ("bidirectional_astar", "Bidirectional A*"),
+        ("weighted_astar", "Weighted A* (w=1.5)"),
         ("dijkstra", "Dijkstra / UCS"),
+        ("bidirectional_dijkstra", "Bidirectional Dijkstra"),
         ("greedy", "Greedy Best-First"),
-        ("bfs", "Breadth-First Search (BFS)")
+        ("beam", "Beam Search (k=20)"),
+        ("bfs", "Breadth-First Search (BFS)"),
+        ("dfs", "Depth-First Search (DFS)")
     ]
 
     results: Dict[str, Any] = {}
@@ -577,7 +789,7 @@ def compare_algorithms(
 
     return {
         "success": True,
-        "message": "All 4 algorithms successfully benchmarked on identical grid state.",
+        "message": f"All {len(algos)} algorithms successfully benchmarked on identical grid state.",
         "movement": movement,
         "mode": mode,
         "results": results,
